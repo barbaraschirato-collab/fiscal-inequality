@@ -1,6 +1,6 @@
 """
 make_public_release.py
-Build the public package of the Fiscal Policy and Inequality (FPI) narrative dataset
+Build the public package of the measure-level narrative dataset of fiscal policy and targeting
 from an internal release folder (FPI_Dataset_Release_v1.x).
 
 Usage:
@@ -232,11 +232,11 @@ def build(release: Path, out: Path):
     # ---------- private full data ----------
     priv = out / "full_data_private"
     priv.mkdir(parents=True, exist_ok=True)
-    stem = f"fpi_measures_1994_2024_v{PUBLIC_VERSION}"
+    stem = f"measures_1994_2024_v{PUBLIC_VERSION}"
     pubdf.to_csv(priv / f"{stem}.csv", index=False, encoding="utf-8")
     write_xlsx(pubdf, cb, priv / f"{stem}.xlsx")
     write_dta(pubdf, cb, priv / f"{stem}.dta")
-    cb.to_csv(priv / "fpi_codebook.csv", index=False)
+    cb.to_csv(priv / "codebook.csv", index=False)
     for f in ["rules_long_v4.csv", "rules_long_echp_v4.csv"]:
         r = pd.read_csv(data / "Supplementary" / f)
         r[r["measure_id"].isin(pubdf["measure_id"])].to_csv(priv / f.replace("_v4", "_survey_rules"), index=False)
@@ -245,15 +245,15 @@ def build(release: Path, out: Path):
     pub = out / "repo" / "data"
     for sub in ["codebook", "aggregates", "preview"]:
         (pub / sub).mkdir(parents=True, exist_ok=True)
-    cb.to_csv(pub / "codebook" / "fpi_codebook.csv", index=False)
+    cb.to_csv(pub / "codebook" / "codebook.csv", index=False)
     write_codebook_md(cb, out / "repo" / "docs" / "codebook.md")
-    write_xlsx(None, cb, pub / "codebook" / "fpi_codebook.xlsx")
+    write_xlsx(None, cb, pub / "codebook" / "codebook.xlsx")
 
     agg = country_year(pubdf)
     gdp = (df[["Country", "Year", "gdp_nominal_EURbn"]].drop_duplicates(["Country", "Year"])
            .rename(columns={"Country": "country", "Year": "year", "gdp_nominal_EURbn": "gdp_eur_bn"}))
     agg = agg.merge(gdp, on=["country", "year"], how="left")
-    agg.to_csv(pub / "aggregates" / "fpi_country_year.csv", index=False)
+    agg.to_csv(pub / "aggregates" / "country_year.csv", index=False)
 
     examples = set(WORKED_EXAMPLES)
     examples |= set(pubdf.loc[(pubdf.country == "IRL") & (pubdf.year == 2017)
@@ -262,7 +262,7 @@ def build(release: Path, out: Path):
                               & pubdf.measure.str.contains("VAT|IVA", case=False), "measure_id"])
     prev = pubdf[pubdf.year.isin(PREVIEW_YEARS) | pubdf.measure_id.isin(examples)].copy()
     prev["worked_example"] = prev.measure_id.isin(examples)
-    pstem = f"fpi_preview_{PREVIEW_YEARS[0]}_{PREVIEW_YEARS[-1]}_v{PUBLIC_VERSION}"
+    pstem = f"measures_preview_{PREVIEW_YEARS[0]}_{PREVIEW_YEARS[-1]}_v{PUBLIC_VERSION}"
     prev.to_csv(pub / "preview" / f"{pstem}.csv", index=False, encoding="utf-8")
     cbp = pd.concat([cb, pd.DataFrame([dict(column="worked_example", layer=L1, label="Worked example",
                                             description="TRUE for the four measures followed in Section 4 of the paper.",
@@ -274,10 +274,10 @@ def build(release: Path, out: Path):
     dash = dashboard_json(pubdf, agg, prev)
     (out / "repo" / "docs").mkdir(parents=True, exist_ok=True)
     payload = json.dumps(dash, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
-    (out / "repo" / "docs" / "fpi_dashboard_data.json").write_text(payload, encoding="utf-8")
+    (out / "repo" / "docs" / "dashboard_data.json").write_text(payload, encoding="utf-8")
     template = Path(__file__).with_name("dashboard_template.html")
     if template.exists():
-        html = template.read_text(encoding="utf-8").replace("/*__FPI_DATA__*/null", payload)
+        html = template.read_text(encoding="utf-8").replace("/*__DATA__*/null", payload)
         (out / "repo" / "docs" / "index.html").write_text(html, encoding="utf-8")
 
     summary = dict(measures=len(pubdf), measures_2004=int((pubdf.year >= 2004).sum()),

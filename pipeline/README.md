@@ -1,6 +1,6 @@
 # Pipeline code
 
-This folder holds the code that builds the FPI dataset; the dataset itself is documented in the [main README](../README.md). The scripts expect the project folder layout described below (`Sources/`, `Excel Input AFG/`, `Excel Output/`, ...). Set `FISCAL_BASE_DIR` to that folder, or run the scripts from inside it, and set `ANTHROPIC_API_KEY` in the environment. Source documents, model outputs, corrections files and survey microdata are not part of the repository.
+This folder holds the code that builds the dataset; the dataset itself is documented in the [main README](../README.md). The scripts expect the project folder layout described below (`Sources/`, `Excel Input AFG/`, `Excel Output/`, ...). Set `FISCAL_BASE_DIR` to that folder, or run the scripts from inside it, and set `ANTHROPIC_API_KEY` in the environment. Source documents, model outputs, corrections files and survey microdata are not part of the repository.
 
 | Script | Role |
 |---|---|

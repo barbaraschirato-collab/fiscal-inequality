@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FPI narrative dataset: explorer (preliminary)</title>
+<title>Fiscal policy and inequality: measure-level dataset explorer (preliminary)</title>
 <style>
 .viz-root {
   color-scheme: light;
@@ -141,7 +141,7 @@ button.link { font: inherit; font-size: 13px; border: 0; background: none; color
 
 <section class="card" id="browser">
   <h2>Browse measures <span class="pill">preview: <span id="prevYears"></span> and the paper's worked examples</span></h2>
-  <p class="sub">Every measure legislated in the preview years, with the full record. Select a row to see the stated rationale, the eligibility criteria, the survey rule and the source excerpt. The full 1994–2024 dataset is available from the author on request while the release is preliminary.</p>
+  <p class="sub">Every measure legislated in the preview years, with the full record. Select a row to see the stated rationale, the eligibility criteria, the survey rule and the source excerpt. The full 1994–2024 dataset is available from the author on request (<a href="mailto:barbara.schirato@maastrichtuniversity.nl" style="color:var(--cons)">barbara.schirato@maastrichtuniversity.nl</a>) while the release is preliminary.</p>
   <div class="controls">
     <input type="search" id="q" placeholder="Search measures, e.g. energy, pension, VAT" aria-label="Search">
     <label for="fCountry">Country</label><select id="fCountry"></select>
@@ -164,7 +164,7 @@ button.link { font: inherit; font-size: 13px; border: 0; background: none; color
 </div>
 
 <script>
-const D = /*__FPI_DATA__*/null;
+const D = /*__DATA__*/null;
 const $ = s => document.querySelector(s);
 const NS = "http://www.w3.org/2000/svg";
 const fmt = (x, d = 2) => x == null || isNaN(x) ? "–" : (+x).toFixed(d);

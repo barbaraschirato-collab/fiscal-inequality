@@ -1,6 +1,6 @@
 """
 release_schema.py
-Column schema of the Fiscal Policy and Inequality (FPI) narrative dataset release:
+Column schema of the internal release of the narrative dataset:
 one entry per released column, grouped by information layer, with the text used
 in the Dictionary sheet. Edit here to add, drop or re-document a column; the
 builder (build_release.py) reads nothing else.

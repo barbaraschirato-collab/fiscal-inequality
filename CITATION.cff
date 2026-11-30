@@ -1,12 +1,13 @@
 cff-version: 1.2.0
 message: "If you use this dataset, please cite the working paper below. The release is preliminary: please contact the author before citing or redistributing the data."
-title: "Fiscal Policy and Inequality (FPI): a measure-level narrative dataset"
+title: "Fiscal Policy and Inequality: a measure-level narrative dataset"
 version: "0.9"
 date-released: 2026-11-27
 authors:
   - family-names: Schirato
     given-names: Barbara
     affiliation: "Maastricht University"
+    email: "barbara.schirato@maastrichtuniversity.nl"
 repository-code: "https://github.com/barbaraschirato-collab/fiscal-inequality"
 url: "https://barbaraschirato-collab.github.io/fiscal-inequality/"
 keywords:

@@ -24,7 +24,7 @@ One row is one **discretionary measure**: a decision that changes the general go
 
 ```python
 import pandas as pd
-df = pd.read_csv("fpi_measures_1994_2024_v0.9.csv")   # or the preview file
+df = pd.read_csv("measures_1994_2024_v0.9.csv")   # or the preview file
 
 # 1. conventional narrative series: net first-year impact, % of GDP
 net = df.groupby(["country", "year"]).impact_t_pct_gdp.sum()

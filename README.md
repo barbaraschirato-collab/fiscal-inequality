@@ -1,4 +1,4 @@
-# Fiscal Policy and Inequality (FPI): a measure-level narrative dataset
+# Fiscal Policy and Inequality: a measure-level narrative dataset
 
 > **Preliminary release (v0.9).** The dataset is part of a PhD thesis in progress at Maastricht University. This repository documents the dataset and shares a preview, aggregate series and the code used to build it. The full measure-level dataset is available from the author on request. Please do not cite or redistribute the data without permission.
 
@@ -33,20 +33,20 @@ Extraction of the motivation, targeting and survey layers is assisted by large l
 |---|---|
 | [`docs/index.html`](docs/index.html) | Interactive dashboard (served at the link above). |
 | [`data/preview/`](data/preview) | Every measure of **2022–2023** and the four worked examples of the paper, with all 78 columns, in CSV, Excel and Stata. |
-| [`data/aggregates/fpi_country_year.csv`](data/aggregates/fpi_country_year.csv) | Country-year series, % of GDP: net, consolidating, expansionary, gross, targeted, universal, income-tested and cyclical impact; impact by stated motivation; net tax and spending. |
+| [`data/aggregates/country_year.csv`](data/aggregates/country_year.csv) | Country-year series, % of GDP: net, consolidating, expansionary, gross, targeted, universal, income-tested and cyclical impact; impact by stated motivation; net tax and spending. |
 | [`data/codebook/`](data/codebook) | Codebook of every column (CSV and Excel); also in [docs/codebook.md](docs/codebook.md). |
 | [`docs/`](docs) | [Usage guide](docs/usage_guide.md), [methodology](docs/methodology.md), [roadmap](docs/ROADMAP.md), [changelog](docs/CHANGELOG.md). |
 | [`release/`](release) | Script that builds this package and the full dataset from the internal release. |
 | [`pipeline/`](pipeline) | Python pipeline: document search, extraction of motivation and targeting, survey mapping, motivation coding, and the build of the internal release. |
 | [`survey_layer/`](survey_layer) | R code that evaluates the survey rules on EU-SILC microdata and computes the eligible shares, with its runbook. The microdata are not included. |
 
-The full dataset (`fpi_measures_1994_2024_v0.9`, in CSV, Excel and Stata, with the long-format survey rules) has the same columns as the preview.
+The full dataset (`measures_1994_2024_v0.9`, in CSV, Excel and Stata, with the long-format survey rules) has the same columns as the preview.
 
 ## Quick start
 
 ```python
 import pandas as pd
-df = pd.read_csv("data/preview/fpi_preview_2022_2023_v0.9.csv")
+df = pd.read_csv("data/preview/measures_preview_2022_2023_v0.9.csv")
 
 # energy-crisis support: first-year impact (% of GDP) by stated motivation and country
 energy = df[(df.trigger_episode == "ENERGY_CRISIS") & (df.impact_t_pct_gdp < 0)]
@@ -58,7 +58,7 @@ income_tested = df[df.target_dimensions.fillna("").str.contains("income")]
 ```
 
 ```stata
-use "data/preview/fpi_preview_2022_2023_v0.9.dta", clear
+use "data/preview/measures_preview_2022_2023_v0.9.dta", clear
 * first-year impact by stated motivation, % of GDP
 collapse (sum) impact_t_pct_gdp, by(country year motivation_label)
 ```
@@ -75,11 +75,11 @@ Budgetary impacts and texts come from official national and international docume
 
 ## Citation
 
-Schirato, B. (2026). *From Statutes to Households: A Measure-Level Narrative Dataset of Fiscal Targeting.* Working paper, Maastricht University. Dataset: FPI narrative dataset, preliminary release v0.9. See [CITATION.cff](CITATION.cff).
+Schirato, B. (2026). *From Statutes to Households: A Measure-Level Narrative Dataset of Fiscal Targeting.* Working paper, Maastricht University. Dataset: preliminary release v0.9. See [CITATION.cff](CITATION.cff).
 
 ## Contact
 
-Barbara Schirato, Maastricht University School of Business and Economics. Requests for the full dataset, corrections and questions are welcome.
+Barbara Schirato, Maastricht University School of Business and Economics: [barbara.schirato@maastrichtuniversity.nl](mailto:barbara.schirato@maastrichtuniversity.nl). Requests for the full dataset, corrections and questions are welcome.
 
 ## Licence
 
