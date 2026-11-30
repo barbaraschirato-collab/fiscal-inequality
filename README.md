@@ -1,291 +1,86 @@
-# Fiscal Policy Extraction Agent
+# Fiscal Policy and Inequality (FPI): a measure-level narrative dataset
 
-A Python pipeline that uses Claude to automatically extract, classify, and map fiscal policy measures from government budget documents to Eurostat microdata survey variables. Built for the [AFG Dataset](https://igier.unibocconi.eu/research/datasets/fiscal-adjustment-plans/dataset) extension project on fiscal policy and inequality.
+> **Preliminary release (v0.9).** The dataset is part of a PhD thesis in progress at Maastricht University. This repository documents the dataset and shares a preview, aggregate series and the code used to build it. The full measure-level dataset is available from the author on request. Please do not cite or redistribute the data without permission.
 
----
+**[Explore the dataset in the dashboard](https://barbaraschirato-collab.github.io/fiscal-inequality/)**: series by country and year, the design and stated motivation of measures by episode, eligible shares, and a browser of every measure legislated in 2022–2023.
 
-## What it does
+## What the dataset records
 
-Given a list of fiscal policy measures from the AFG dataset (Alesina, Favero & Giavazzi 2019) and a set of official government budget PDFs, the agent:
+The dataset covers **12,694 discretionary fiscal measures** legislated by the central governments of **twelve EU countries** (Austria, Belgium, Denmark, Finland, France, Germany, Greece, Ireland, Italy, the Netherlands, Portugal, Spain) over **1994–2024**. Measures come from budget laws and reports, Stability Programmes, and IMF and OECD reports, 1,370 documents in all. Building on the measure-level record of Alesina, Favero and Giavazzi (2019), each measure is documented in four layers:
 
-1. **Extracts** the target population of each measure (income thresholds, age, employment status, household type, sector, geography) from the source documents
-2. **Classifies** the motivation behind each measure into a 7-category taxonomy (fiscal consolidation, redistribution, public investment, etc.)
-3. **Maps** each measure's target population to the appropriate Eurostat microdata survey variable(s) — EU-SILC, LFS, HBS, SES, EHIS, or ECHP — with exact code values
-4. **Handles indirect taxes** (VAT, excise duties) as expenditure-based targets, mapping them deterministically to HBS COICOP expenditure categories without an LLM call
-5. **Validates** results against a hand-coded seed case, reporting motivation accuracy, income threshold, and target recall
-6. **Scores** each extracted measure with a mechanical confidence score (0–100) based on observable signals (source found, law identified, income numeric, etc.)
-
-Output is a multi-sheet Excel workbook covering multiple country-years, with one sheet per year plus a combined data sheet and seed validation report.
-
----
-
-## Architecture
-
-```
-fiscal_agent.py   ← orchestrator, checkpoint logic
-├── loaders.py    ← reads AFG Excel, source PDFs, Eurostat dictionaries
-├── chunking.py   ← scores and selects relevant document excerpts per measure
-├── extraction.py ← Claude Sonnet: extracts target population + motivation
-│                   + fallback regex for income thresholds
-│                   + deterministic COICOP detection for indirect taxes
-├── mapping.py    ← Claude Haiku: maps target population → Eurostat variables
-│                   + deterministic HBS mapping for expenditure-based measures
-├── validation.py ← mechanical confidence scoring + seed case validation
-├── output.py     ← checkpointing, Excel export, quality report
-└── config.py     ← all paths, model names, taxonomy, weights (edit here)
-```
-
-**Two-model design:** Claude Sonnet (`claude-sonnet-4-6`) handles the harder extraction task (reading dense legal/budget text); Claude Haiku (`claude-haiku-4-5-20251001`) handles the structured mapping task (matching variables in a dictionary). Source documents are cached as prompt prefixes so the full PDF text is only tokenised once per year, not once per measure.
-
----
-
-## Folder structure
-
-The pipeline expects the following layout (configurable in `config.py` or via the `FISCAL_BASE_DIR` environment variable):
-
-```
-<base_dir>/
-├── Excel Input AFG/
-│   └── AppendixTables_AFG.xlsx      ← AFG measures input (country, year, category, etc.)
-├── Sources/
-│   ├── ITA_2013_Stability_Programme.pdf
-│   ├── ITA_2013_NADEF.pdf
-│   ├── ITA_2014_Stability_Programme.pdf
-│   └── ...                          ← named {COUNTRY}_{YEAR}_*.pdf
-├── Microdata/
-│   ├── EU_SILC_Dictionary_Variables.xlsx
-│   ├── LFS_Dictionary_Variables.xlsx
-│   ├── HBS_Dictionary_Variables.xlsx
-│   └── ...                          ← Eurostat survey variable dictionaries
-├── Excel Example/
-│   └── Italy_2013_2014.xlsx         ← hand-coded examples (one sheet per year)
-├── Seed/
-│   └── Italy_2013_2014.xlsx         ← hand-coded seed for validation
-└── Excel Output/
-    └── ITA_2013_2014_Extended.xlsx  ← generated output
-```
-
-Source documents are matched automatically by the `{COUNTRY}_{YEAR}_` filename prefix. Any PDF or DOCX with this prefix in the `Sources/` folder is loaded for the corresponding country-year.
-
----
-
-## Installation
-
-```bash
-pip install anthropic pandas openpyxl pdfplumber python-docx tenacity
-```
-
-Set your API key:
-
-```bash
-export ANTHROPIC_API_KEY=sk-ant-...
-```
-
-Optionally override the base directory:
-
-```bash
-export FISCAL_BASE_DIR=/path/to/your/data
-```
-
----
-
-## Usage
-
-```bash
-# Default: ITA 2013 + 2014
-python fiscal_agent.py
-
-# Specific years
-python fiscal_agent.py --years 2011 2012 2013
-
-# WIP: Different country (requires AFG rows and source PDFs for that country, currently code is highly specific for Italy)
-python fiscal_agent.py --country FRA --years 2010 2011
-```
-
-### Checkpoint and resume
-
-A checkpoint is saved every 5 measures and once more when a year completes. On re-run:
-
-| State | Behaviour |
+| Layer | What it records |
 |---|---|
-| Year complete | Skipped instantly (0 API calls), Excel rebuilt |
-| Year interrupted mid-run | Resumes from last saved measure |
-| Year not started | Runs from scratch |
+| **Measures, impact and timing** | The measure, its instrument (27 AFG categories), its budgetary impact from *t* to *t+5* in levels and % of GDP, and the year it was first announced. Covers consolidations and expansions. |
+| **Stated motivation** | The motivation stated by the government for *each measure*: a free-text rationale, one of seven categories, its cyclicality (cyclical, structural, neither, non-economic shock) and any named trigger episode. |
+| **Targeting** | The statutory eligibility criteria that define the target population: income bounds and concept, age, employment status, household type, sector, region and other criteria. |
+| **Survey layer** | The criteria written as a rule on EU-SILC variables (ECHP before 2004), and the **share of the population that each measure legally reaches**, computed on EU-SILC for 2004–2024. |
 
-Delete `{COUNTRY}_{YEAR}_checkpoint_*.json` from `Excel Output/` to force a full rerun of a year.
+Extraction of the motivation, targeting and survey layers is assisted by large language models under fixed prompts and recorded model versions. Each layer is validated against external benchmarks and an independent hand coding. See [docs/methodology.md](docs/methodology.md).
 
----
+### Key numbers
 
-## Output
-
-The output Excel file (`ITA_2013_2014_Extended.xlsx`) contains:
-
-| Sheet | Contents |
+| | |
 |---|---|
-| **Dictionary** | Eurostat variable dictionary (all surveys) |
-| **Data** | All years combined, all extracted columns |
-| **2013**, **2014**, … | Per-year data |
-| **Seed Validation** | Comparison against hand-coded reference cases |
+| Measures, 1994–2024 | 12,694 |
+| Measures, 2004–2024 (EU-SILC period) | 10,420 |
+| Targeted by statute | 7,584 (59.7%) |
+| Targeted measures with an eligible share evaluated on EU-SILC | 3,411 |
+| Columns | 78, in seven layers (see the [codebook](docs/codebook.md)) |
 
-### Extracted columns
+## What is in this repository
 
-**Target population**
-
-| Column | Description |
+| Path | Content |
 |---|---|
-| `target_population_found` | Whether a specific target population was identified |
-| `target_population_summary_en` | English prose description |
-| `target_age_min` / `target_age_max` | Age eligibility bounds |
-| `target_income_min` / `target_income_max` | Income threshold (€) |
-| `target_income_type` | Gross / net / ISEE / other |
-| `target_employment_status` | e.g. employed, self-employed, unemployed, all |
-| `target_household_type` | e.g. single, couple with children |
-| `target_sector` | NACE sector if sector-specific |
-| `target_geographic` | NUTS region if geographically targeted |
-| `target_other_criteria` | Any other eligibility criteria |
-| `target_expenditure_category` | COICOP code for expenditure-based (indirect tax) measures |
+| [`docs/index.html`](docs/index.html) | Interactive dashboard (served at the link above). |
+| [`data/preview/`](data/preview) | Every measure of **2022–2023** and the four worked examples of the paper, with all 78 columns, in CSV, Excel and Stata. |
+| [`data/aggregates/fpi_country_year.csv`](data/aggregates/fpi_country_year.csv) | Country-year series, % of GDP: net, consolidating, expansionary, gross, targeted, universal, income-tested and cyclical impact; impact by stated motivation; net tax and spending. |
+| [`data/codebook/`](data/codebook) | Codebook of every column (CSV and Excel); also in [docs/codebook.md](docs/codebook.md). |
+| [`docs/`](docs) | [Usage guide](docs/usage_guide.md), [methodology](docs/methodology.md), [roadmap](docs/ROADMAP.md), [changelog](docs/CHANGELOG.md). |
+| [`release/`](release) | Script that builds this package and the full dataset from the internal release. |
+| [`pipeline/`](pipeline) | Python pipeline: document search, extraction of motivation and targeting, survey mapping, motivation coding, and the build of the internal release. |
+| [`survey_layer/`](survey_layer) | R code that evaluates the survey rules on EU-SILC microdata and computes the eligible shares, with its runbook. The microdata are not included. |
 
-**Eurostat mapping**
+The full dataset (`fpi_measures_1994_2024_v0.9`, in CSV, Excel and Stata, with the long-format survey rules) has the same columns as the preview.
 
-| Column | Description |
-|---|---|
-| `eurostat_mapping_found` | Whether a mapping was identified |
-| `primary_survey` | EU-SILC / LFS / HBS / SES / EHIS / ECHP |
-| `eurostat_variables` | JSON list of variables with codes, values, and rationale |
-| `secondary_surveys` | Additional surveys |
-| `filter_conditions_combined` | Full filter expression (e.g. `HY020 <= 15000 AND RB081 < 65`) |
-
-**Motivation**
-
-| Column | Description |
-|---|---|
-| `motivation_specific` | Free-text motivation extracted from the document |
-| `motivation_category` | Integer 1–7 (see taxonomy below) |
-
-**Source reference**
-
-| Column | Description |
-|---|---|
-| `source_document_found` | Whether the measure was found in a source PDF |
-| `source_document_name` | Filename |
-| `source_page_reference` | Page/table reference |
-| `source_excerpt_original` | Verbatim excerpt (Italian/original language) |
-| `source_law_identifier` | Law/decree identifier (e.g. DL 76/2013) |
-
-**Diagnostics**
-
-| Column | Description |
-|---|---|
-| `confidence_score` | Mechanical score 0–100 |
-| `confidence_grade` | high / medium / low |
-| `confidence_signals` | JSON breakdown of each signal |
-| `extraction_confidence_raw` | Claude's self-reported confidence |
-| `extraction_notes` | Claude's free-text notes |
-
----
-
-## Motivation taxonomy
-
-| Code | Category | Description |
-|---|---|---|
-| 1 | Fiscal consolidation | Reduce deficit/debt: revenue increases, spending cuts |
-| 2 | Economic expansion | Boost growth/employment: tax cuts, incentives, stimulus |
-| 3 | Redistribution | Help poor/vulnerable, reduce inequality |
-| 4 | Public investment | Infrastructure/human capital: education, health, R&D |
-| 5 | Administrative/Regulatory | Efficiency, governance, simplification |
-| 6 | Foreign policy | International commitments, peacekeeping |
-| 7 | Other | Miscellaneous, unclassifiable, one-off events |
-
----
-
-## Handling indirect taxes
-
-Measures with AFG category code `INDT` (indirect taxes: VAT, excise duties, consumption taxes) receive a different treatment from income-targeted measures. Their target population is all consumers of a specific good or service — defined by expenditure, not income.
-
-The pipeline handles these deterministically, without an LLM call:
-
-1. **Detection**: `_fix_expenditure_target()` in `extraction.py` fires when `category1 = INDT`. It uses a keyword table to identify the relevant COICOP category from the measure text (e.g. "tabacchi" → `02.2 Tobacco`, "benzina/gasolio" → `07.2 Operation of personal transport equipment`).
-2. **Mapping**: `_map_expenditure_hbs()` in `mapping.py` looks up the COICOP code in the full HBS variable dictionary and returns the HBS variable directly. No Haiku call is made.
-3. **Result**: `primary_survey = HBS`, `variable_code = 02.2`, `filter_conditions_combined = HBS.02.2 > 0`.
-
-> **Note**: Only AFG category `INDT` triggers this path. Government consumption measures (category `CONS`) share the label "Goods and Services" in the AFG but are correctly excluded — they have no household expenditure target.
-
-The COICOP keyword matcher covers all 12 COICOP divisions at both division and sub-division level (e.g. `01.1.1` Bread, `01.1.2` Meat, `07.1` Vehicle purchase vs `07.2` Fuel/operation) and uses a prefix regex `(?<![a-z])` to avoid false substring matches (e.g. `gasolio` triggering `olio`/oils).
-
----
-
-## Confidence scoring
-
-Rather than relying on Claude's self-reported confidence, every result is scored mechanically from observable signals:
-
-| Signal | Weight |
-|---|---|
-| Source document found | 12 |
-| Law/decree identifier found | 12 |
-| Verbatim excerpt found | 8 |
-| Target population identified | 15 |
-| Specific eligibility criterion | 18 |
-| Income threshold is numeric | 15 |
-| Eurostat variable mapped | 10 |
-| Motivation explicitly stated | 6 |
-| Claude's self-reported confidence | 4 |
-| **Total** | **100** |
-
-Grades: **high** ≥ 65, **medium** ≥ 40, **low** < 40.
-
----
-
-## Income threshold fallback
-
-If Claude confirms income-based targeting exists but fails to extract the numeric threshold, a regex fallback scans a ±1,500 character window around measure keywords in the source PDFs. It only fires when both conditions hold:
-
-1. `target_population_found = True` and at least one income field is non-empty (Claude confirmed targeting exists)
-2. `target_income_max` is still null (the specific number is missing)
-
-This two-condition gate prevents the fallback from picking up spurious amounts (e.g. the IRPEF top bracket ceiling of €150,000) from nearby fiscal tables when no income criterion actually exists.
-
----
-
-## Configuration
-
-All tuneable parameters are in `config.py`:
+## Quick start
 
 ```python
-MODEL_MAIN        = "claude-sonnet-4-6"          # extraction model
-MODEL_MAPPING     = "claude-haiku-4-5-20251001"  # mapping model
-CHUNK_RADIUS      = 4500    # chars of source text window around keyword match
-SOURCE_CACHE_LIMIT = 40_000 # chars of source text in cached prompt prefix
-CHECKPOINT_EVERY  = 5       # save checkpoint every N measures
-API_SLEEP_SECONDS = 0.8     # pause between API calls
+import pandas as pd
+df = pd.read_csv("data/preview/fpi_preview_2022_2023_v0.9.csv")
+
+# energy-crisis support: first-year impact (% of GDP) by stated motivation and country
+energy = df[(df.trigger_episode == "ENERGY_CRISIS") & (df.impact_t_pct_gdp < 0)]
+energy.pivot_table(index="country_name", columns="motivation_label",
+                   values="impact_t_pct_gdp", aggfunc="sum", fill_value=0).round(2)
+
+# income-tested measures (income bound or means test), as defined in the paper
+income_tested = df[df.target_dimensions.fillna("").str.contains("income")]
 ```
 
-To extend to a new country, add entries to `LEGAL_PATTERNS_BY_COUNTRY` (law identifier regex patterns) and `REGIONAL_MAPPINGS` (NUTS code → region name) in `config.py`. Everything else (source document discovery, AFG filtering, year iteration) is automatic.
-
----
-
-## Extending to new years
-
-For years without a hand-coded seed reference, the pipeline:
-- Uses the nearest available seed year as the few-shot example for Claude (falls back to the first sheet found)
-- Skips seed validation for that year (`No seed data found — skipping validation`)
-- Runs extraction and mapping as normal
-
-No code changes are needed. Just add the source PDFs to `Sources/` with the correct naming convention and run:
-
-```bash
-python fiscal_agent.py --years 2011 2012 2013 2014
+```stata
+use "data/preview/fpi_preview_2022_2023_v0.9.dta", clear
+* first-year impact by stated motivation, % of GDP
+collapse (sum) impact_t_pct_gdp, by(country year motivation_label)
 ```
 
-Years with completed checkpoints are skipped instantly; only new years consume API tokens.
+More examples, conventions and pitfalls are in the [usage guide](docs/usage_guide.md).
 
----
+## Conventions in one paragraph
 
-## Reference
+Impacts are **ex ante** budgetary estimates from the documents. They are **positive when a measure improves the balance** (consolidation) and negative when it worsens it (expansion). Each measure is recorded in the year it was **first announced**, and `impact_t1`–`impact_t5` are changes in level, so a permanent measure has no further impact. Compare countries in **% of GDP**, not in levels, because Denmark is in DKK and measure counts depend on how finely each country itemises its budget. Eligible shares measure **statutory eligibility, not take-up**.
 
-This pipeline extends the dataset from:
+## Data sources and confidentiality
 
-> Alesina, A., Favero, C., & Giavazzi, F. (2019). *Effects of Austerity: Expenditure- and Tax-based Approaches*. Journal of Economic Perspectives, 33(2), 141–162.
+Budgetary impacts and texts come from official national and international documents. The instrument classification and the overlapping measures follow Alesina, Favero and Giavazzi (2019). Eligible shares are computed by the author on **EU-SILC microdata (Eurostat)**. The microdata are confidential and are not included or redistributed. The dataset contains only the computed shares and the survey rules, that is, variable names and conditions. Eurostat has no responsibility for the results and conclusions.
 
-> Alesina, A., Favero, C., & Giavazzi, F. (2019). *Austerity: When It Works and When It Doesn't*. Princeton University Press.
+## Citation
 
-The AFG dataset identifies fiscal consolidation episodes for 16 OECD countries (1978–2014) using a narrative approach based on official budget documents.
+Schirato, B. (2026). *From Statutes to Households: A Measure-Level Narrative Dataset of Fiscal Targeting.* Working paper, Maastricht University. Dataset: FPI narrative dataset, preliminary release v0.9. See [CITATION.cff](CITATION.cff).
+
+## Contact
+
+Barbara Schirato, Maastricht University School of Business and Economics. Requests for the full dataset, corrections and questions are welcome.
+
+## Licence
+
+Code: MIT. Data and documentation: all rights reserved during the preliminary phase; an open licence is planned for the first public release. See [LICENSE.md](LICENSE.md).

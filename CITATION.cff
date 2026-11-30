@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this dataset, please cite the working paper below. The release is preliminary: please contact the author before citing or redistributing the data."
+title: "Fiscal Policy and Inequality (FPI): a measure-level narrative dataset"
+version: "0.9"
+date-released: 2026-11-27
+authors:
+  - family-names: Schirato
+    given-names: Barbara
+    affiliation: "Maastricht University"
+repository-code: "https://github.com/barbaraschirato-collab/fiscal-inequality"
+url: "https://barbaraschirato-collab.github.io/fiscal-inequality/"
+keywords:
+  - fiscal policy
+  - narrative identification
+  - targeting
+  - inequality
+  - EU-SILC
+  - large language models
+preferred-citation:
+  type: article
+  title: "From Statutes to Households: A Measure-Level Narrative Dataset of Fiscal Targeting"
+  authors:
+    - family-names: Schirato
+      given-names: Barbara
+  year: 2026
+  status: preprint
+  institution:
+    name: "Maastricht University"

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPI narrative dataset: explorer (preliminary)</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+  --cons: #257de0; --exp: #ec4647; --net: #191919; --mid: #efefef;
+  --m1: #257de0; --m2: #f47230; --m3: #00b894; --m4: #f2a600; --m5: #ee7fac; --m6: #008a17; --m7: #6a4ce2;
+  --wash: rgba(37,125,224,0.08); --badge-bg: #fff3d6; --badge-ink: #6b4a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --cons: #338ced; --exp: #eb6263; --net: #efefef; --mid: #383838;
+    --m1: #338ced; --m2: #e76624; --m3: #00a888; --m4: #d28e05; --m5: #e24d8b; --m6: #0aac23; --m7: #9887ef;
+    --wash: rgba(51,140,237,0.14); --badge-bg: #3a2c00; --badge-ink: #ffd77a;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+  --cons: #338ced; --exp: #eb6263; --net: #efefef; --mid: #383838;
+  --m1: #338ced; --m2: #e76624; --m3: #00a888; --m4: #d28e05; --m5: #e24d8b; --m6: #0aac23; --m7: #9887ef;
+  --wash: rgba(51,140,237,0.14); --badge-bg: #3a2c00; --badge-ink: #ffd77a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 64px; }
+header h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; font-weight: 650; }
+header p { margin: 0; color: var(--ink-2); max-width: 820px; }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--badge-bg); color: var(--badge-ink); vertical-align: middle; margin-left: 8px; }
+.links { margin-top: 10px; font-size: 14px; }
+.links a { color: var(--cons); margin-right: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 24px 0 8px; }
+.tile { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 10px; padding: 14px 16px; }
+.tile .v { font-size: 26px; font-weight: 650; }
+.tile .l { color: var(--ink-2); font-size: 13px; }
+section.card { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 12px; padding: 20px 22px; margin-top: 18px; }
+section.card h2 { font-size: 18px; margin: 0 0 4px; font-weight: 650; }
+.sub { color: var(--ink-2); font-size: 13.5px; margin: 0 0 12px; max-width: 900px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 12px; font-size: 14px; }
+.controls label { color: var(--ink-2); }
+select, input[type=search] { font: inherit; font-size: 14px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--axis); background: var(--surface-1); color: var(--ink); }
+input[type=search] { min-width: min(240px, 100%); }
+.seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13.5px; border: 0; background: transparent; color: var(--ink); padding: 5px 12px; cursor: pointer; }
+.seg button[aria-pressed=true] { background: var(--wash); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--ink-2); margin: 4px 0 8px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+.legend span.line::before { height: 2px; vertical-align: 3px; width: 14px; }
+svg text { fill: var(--ink-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+svg .lab { fill: var(--ink); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.grid2 > * { min-width: 0; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--ink); border: 1px solid var(--ring); box-shadow: 0 4px 16px rgba(0,0,0,0.12); border-radius: 8px; padding: 8px 10px; font-size: 13px; max-width: 320px; display: none; }
+#tip b { font-weight: 600; }
+#tip .r { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; font-size: 12.5px; position: sticky; top: 0; background: var(--surface-1); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--wash); }
+tbody tr.sel { background: var(--wash); }
+.tablewrap { max-height: 560px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
+.browser { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; }
+#tbl td:nth-child(4) { min-width: 96px; }
+@media (max-width: 960px) { .browser { grid-template-columns: minmax(0, 1fr); } }
+.detail { border: 1px solid var(--grid); border-radius: 8px; padding: 14px 16px; font-size: 13.5px; max-height: 560px; overflow: auto; }
+.detail h3 { font-size: 15px; margin: 0 0 8px; }
+.detail dl { display: grid; grid-template-columns: 128px 1fr; gap: 4px 10px; margin: 0; }
+.detail dt { color: var(--ink-2); }
+.detail dd { margin: 0; overflow-wrap: anywhere; }
+.detail blockquote { margin: 8px 0 0; padding: 8px 10px; border-left: 3px solid var(--axis); color: var(--ink); background: var(--page); font-size: 13px; }
+.detail code { font-size: 12px; overflow-wrap: anywhere; }
+.pill { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--axis); color: var(--ink-2); margin-left: 6px; }
+.note { color: var(--ink-2); font-size: 12.5px; margin-top: 10px; }
+footer { color: var(--ink-2); font-size: 12.5px; margin-top: 28px; }
+.sr { position: absolute; left: -9999px; }
+button.link { font: inherit; font-size: 13px; border: 0; background: none; color: var(--cons); cursor: pointer; padding: 0; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+<header>
+  <h1>Fiscal Policy and Inequality: a measure-level narrative dataset <span class="badge">Preliminary · v<span id="ver"></span></span></h1>
+  <p>Discretionary fiscal measures legislated by the central governments of twelve EU countries, 1994–2024. For each measure, the dataset records its budgetary impact and timing, the motivation stated by the government, the eligibility criteria that define its target population, and the share of the population it legally reaches in EU-SILC.</p>
+  <div class="links"><a href="https://github.com/barbaraschirato-collab/fiscal-inequality">Repository and documentation</a><a href="#browser">Browse measures</a></div>
+</header>
+
+<div class="tiles" id="tiles"></div>
+
+<section class="card">
+  <h2>Discretionary measures, by year</h2>
+  <p class="sub">First-year impact of the measures legislated each year, in per cent of GDP. Consolidating measures are drawn above zero and expansionary measures below it; the marker is the net impact. The panel series is GDP-weighted: the sum of impacts over the summed GDP of the twelve countries.</p>
+  <div class="controls"><label for="cySel">Country</label><select id="cySel"></select></div>
+  <div class="legend"><span style="--c:var(--cons)">Consolidating measures</span><span style="--c:var(--exp)">Expansionary measures</span><span class="line" style="--c:var(--net)">Net impact</span></div>
+  <div id="bars"></div>
+</section>
+
+<section class="card">
+  <h2>Net impact, country by year</h2>
+  <p class="sub">Each cell is a country-year: blue for net consolidation, red for net expansion, grey near zero. The colour scale is clipped at the 97th percentile of absolute values; hover for the exact figure.</p>
+  <div id="heat"></div>
+</section>
+
+<div class="grid2">
+<section class="card">
+  <h2>How the two sides of the budget are designed</h2>
+  <p class="sub">Share of the gross first-year impact of contractionary and expansionary measures that is universal, temporary or income-tested, by episode.</p>
+  <div class="controls"><div class="seg" id="designSeg" role="group" aria-label="Feature"></div></div>
+  <div class="legend"><span style="--c:var(--cons)">Contractionary</span><span style="--c:var(--exp)">Expansionary</span></div>
+  <div id="design"></div>
+  <p class="note">Universal: the statute states no eligibility criterion. Temporary: at least 80% of the first-year impact is reversed within five years. Income-tested: an income bound or a means test.</p>
+</section>
+<section class="card">
+  <h2>Stated motivation</h2>
+  <p class="sub">Share of gross first-year impact by the motivation the government stated for each measure, by episode.</p>
+  <div class="controls"><div class="seg" id="sideSeg" role="group" aria-label="Side"></div> <button class="link" id="mixTableBtn">Show as table</button></div>
+  <div class="legend" id="mixLegend"></div>
+  <div id="mix"></div>
+</section>
+</div>
+
+<section class="card">
+  <h2>How much of the population do targeted measures reach?</h2>
+  <p class="sub">Targeted measures of 2004–2024 whose eligibility criteria can be evaluated in EU-SILC: distribution of the eligible share of the population. The share measures statutory eligibility, not take-up.</p>
+  <div id="hist"></div>
+</section>
+
+<section class="card" id="browser">
+  <h2>Browse measures <span class="pill">preview: <span id="prevYears"></span> and the paper's worked examples</span></h2>
+  <p class="sub">Every measure legislated in the preview years, with the full record. Select a row to see the stated rationale, the eligibility criteria, the survey rule and the source excerpt. The full 1994–2024 dataset is available from the author on request while the release is preliminary.</p>
+  <div class="controls">
+    <input type="search" id="q" placeholder="Search measures, e.g. energy, pension, VAT" aria-label="Search">
+    <label for="fCountry">Country</label><select id="fCountry"></select>
+    <label for="fYear">Year</label><select id="fYear"></select>
+    <label for="fMotive">Motivation</label><select id="fMotive"></select>
+    <label for="fTarget">Targeting</label><select id="fTarget"><option value="">All</option><option value="t">Targeted</option><option value="u">Universal</option></select>
+    <span id="count" class="note" style="margin:0"></span>
+  </div>
+  <div class="browser">
+    <div class="tablewrap"><table id="tbl"><thead><tr><th>Country</th><th class="num">Year</th><th>Measure</th><th>Motivation</th><th class="num">Impact, % GDP</th><th class="num">Eligible share</th></tr></thead><tbody></tbody></table></div>
+    <div class="detail" id="detail"><p class="note" style="margin:0">Select a measure to see its full record.</p></div>
+  </div>
+</section>
+
+<footer>
+  Source: Schirato, B., <em>From Statutes to Households: A Measure-Level Narrative Dataset of Fiscal Targeting</em>, working paper, Maastricht University. Preliminary release v<span class="ver2"></span>, built from internal release <span id="irel"></span>. Impacts are ex ante budgetary estimates from official documents; positive values improve the balance. Eligible shares are computed by the author on Eurostat EU-SILC microdata; Eurostat has no responsibility for the results and conclusions. Not for citation or redistribution without the author's permission.
+</footer>
+</div>
+<div id="tip" role="tooltip"></div>
+</div>
+
+<script>
+const D = /*__FPI_DATA__*/null;
+const $ = s => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const fmt = (x, d = 2) => x == null || isNaN(x) ? "–" : (+x).toFixed(d);
+const pct = (x, d = 1) => x == null || isNaN(x) ? "–" : (+x).toFixed(d) + "%";
+const esc = s => s == null ? "" : String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const css = v => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+function el(tag, attrs = {}, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const tip = $("#tip");
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = "block"; const w = tip.offsetWidth, h = tip.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 8) x = ev.clientX - w - 14; if (y + h > innerHeight - 8) y = ev.clientY - h - 14; tip.style.left = x + "px"; tip.style.top = y + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function niceTicks(lo, hi, n = 5) { const span = hi - lo || 1; const step0 = span / n; const mag = Math.pow(10, Math.floor(Math.log10(step0))); const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= n) || mag * 10; const t = []; for (let v = Math.floor(lo / step + 1e-9) * step; v < hi + step - 1e-9; v += step) t.push(+v.toFixed(10)); return t; }
+function width(id) { return Math.max(320, $(id).clientWidth); }
+
+const C = D.meta.countries;
+const codes = Object.keys(C).sort((a, b) => C[a].localeCompare(C[b]));
+$("#ver").textContent = D.meta.version; document.querySelector(".ver2").textContent = D.meta.version; $("#irel").textContent = D.meta.internal_release;
+$("#prevYears").textContent = D.meta.preview_years.join("–");
+
+// ---------- tiles ----------
+(function tiles() {
+  const items = [[D.meta.n_measures.toLocaleString("en"), "measures, " + D.meta.years.join("–")], [D.meta.n_countries, "EU countries"],
+    [D.share_hist.n.toLocaleString("en"), "targeted measures with an eligible share"], [(100 * D.meta.n_targeted / D.meta.n_measures).toFixed(1) + "%", "of measures are targeted by statute"]];
+  $("#tiles").innerHTML = items.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+})();
+
+// ---------- bars by year ----------
+const cySel = $("#cySel");
+cySel.innerHTML = `<option value="ALL">All twelve countries (GDP-weighted)</option>` + codes.map(c => `<option value="${c}">${C[c]}</option>`).join("");
+function seriesFor(code) {
+  const years = []; for (let y = D.meta.years[0]; y <= D.meta.years[1]; y++) years.push(y);
+  return years.map(y => {
+    const rows = D.country_year.filter(r => r.year === y && (code === "ALL" || r.country === code));
+    if (!rows.length) return { year: y, cons: 0, exp: 0, net: 0, n: 0 };
+    if (code !== "ALL") { const r = rows[0]; return { year: y, cons: r.consolidation_pct_gdp, exp: r.expansion_pct_gdp, net: r.net_pct_gdp, n: r.n_measures }; }
+    const g = rows.reduce((s, r) => s + r.gdp_eur_bn, 0);
+    const w = k => rows.reduce((s, r) => s + r[k] * r.gdp_eur_bn, 0) / g;
+    return { year: y, cons: w("consolidation_pct_gdp"), exp: w("expansion_pct_gdp"), net: w("net_pct_gdp"), n: rows.reduce((s, r) => s + r.n_measures, 0) };
+  });
+}
+function drawBars() {
+  const host = $("#bars"); host.innerHTML = "";
+  const S = seriesFor(cySel.value), W = width("#bars"), H = 314, m = { t: 26, r: 10, b: 26, l: 44 };
+  const hi = Math.max(0.5, ...S.map(d => d.cons)), lo = -Math.max(0.5, ...S.map(d => d.exp));
+  const ticks = niceTicks(lo, hi, 6); const y0 = Math.min(lo, ticks[0]), y1 = Math.max(hi, ticks[ticks.length - 1]);
+  const y = v => m.t + (y1 - v) / (y1 - y0) * (H - m.t - m.b);
+  const bw = (W - m.l - m.r) / S.length, x = i => m.l + i * bw;
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "Consolidating and expansionary measures by year" }, host);
+  ticks.forEach(t => { el("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: t === 0 ? css("--axis") : css("--grid"), "stroke-width": 1 }, svg); el("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }, svg).textContent = t.toFixed(1); });
+  const barW = Math.max(3, Math.min(18, bw - 4));
+  S.forEach((d, i) => {
+    const cx = x(i) + bw / 2;
+    if (d.cons > 0) el("path", { d: roundedBar(cx - barW / 2, y(d.cons), barW, y(0) - y(d.cons) - 1, true), fill: css("--cons") }, svg);
+    if (d.exp > 0) el("path", { d: roundedBar(cx - barW / 2, y(0) + 1, barW, y(-d.exp) - y(0) - 1, false), fill: css("--exp") }, svg);
+    if (i % (W < 640 ? 5 : 2) === 0 || i === S.length - 1) el("text", { x: cx, y: H - 8, "text-anchor": "middle" }, svg).textContent = d.year;
+  });
+  const pts = S.map((d, i) => [x(i) + bw / 2, y(d.net)]);
+  el("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: css("--net"), "stroke-width": 2, "stroke-linejoin": "round" }, svg);
+  pts.forEach(p => el("circle", { cx: p[0], cy: p[1], r: 3.5, fill: css("--net"), stroke: css("--surface-1"), "stroke-width": 2 }, svg));
+  el("text", { x: 4, y: 11 }, svg).textContent = "% GDP";
+  S.forEach((d, i) => {
+    const hit = el("rect", { x: x(i), y: m.t, width: bw, height: H - m.t - m.b, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", ev => showTip(ev, `<b>${cySel.options[cySel.selectedIndex].text.replace(" (GDP-weighted)", "")}, ${d.year}</b><div class="r"><span>Consolidating</span><span>+${fmt(d.cons)}</span></div><div class="r"><span>Expansionary</span><span>−${fmt(d.exp)}</span></div><div class="r"><span>Net</span><span>${d.net >= 0 ? "+" : ""}${fmt(d.net)}</span></div><div class="r"><span>Measures</span><span>${d.n}</span></div>`));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+}
+function roundedBar(x, y, w, h, up) { h = Math.max(0, h); const r = Math.min(4, w / 2, h); if (up) return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; return `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`; }
+cySel.addEventListener("change", drawBars);
+
+// ---------- heatmap ----------
+function mix(a, b, t) { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const A = p(a), B = p(b); return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",") + ")"; }
+function drawHeat() {
+  const host = $("#heat"); host.innerHTML = "";
+  const years = []; for (let y = D.meta.years[0]; y <= D.meta.years[1]; y++) years.push(y);
+  const W = width("#heat"), m = { t: 6, r: 6, b: 24, l: 92 }, rowH = 20, H = m.t + m.b + rowH * codes.length;
+  const cw = (W - m.l - m.r) / years.length;
+  const abs = D.country_year.map(r => Math.abs(r.net_pct_gdp)).sort((a, b) => a - b); const cap = abs[Math.floor(0.97 * (abs.length - 1))];
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "Net impact by country and year" }, host);
+  const mid = css("--mid"), cons = css("--cons"), exp = css("--exp");
+  codes.forEach((c, i) => {
+    el("text", { x: m.l - 8, y: m.t + i * rowH + rowH / 2 + 4, "text-anchor": "end", class: "lab" }, svg).textContent = C[c];
+    years.forEach((y, j) => {
+      const r = D.country_year.find(q => q.country === c && q.year === y); if (!r) return;
+      const t = Math.min(1, Math.abs(r.net_pct_gdp) / cap);
+      const rect = el("rect", { x: m.l + j * cw + 1, y: m.t + i * rowH + 1, width: Math.max(1, cw - 2), height: rowH - 2, rx: 2, fill: mix(mid, r.net_pct_gdp >= 0 ? cons : exp, Math.sqrt(t)) }, svg);
+      rect.addEventListener("mousemove", ev => showTip(ev, `<b>${C[c]}, ${y}</b><div class="r"><span>Net impact</span><span>${r.net_pct_gdp >= 0 ? "+" : ""}${fmt(r.net_pct_gdp)}% GDP</span></div><div class="r"><span>Consolidating / expansionary</span><span>+${fmt(r.consolidation_pct_gdp)} / −${fmt(r.expansion_pct_gdp)}</span></div><div class="r"><span>Measures</span><span>${r.n_measures}</span></div>`));
+      rect.addEventListener("mouseleave", hideTip);
+    });
+  });
+  years.forEach((y, j) => { if (y % 5 === 0) el("text", { x: m.l + j * cw + cw / 2, y: H - 8, "text-anchor": "middle" }, svg).textContent = y; });
+}
+
+// ---------- design dumbbell ----------
+const EPIS = ["Maastricht convergence", "Early monetary union", "Financial crisis", "Sovereign debt crisis", "Recovery", "Pandemic", "Energy crisis"];
+const EPYRS = { "Maastricht convergence": "1994–98", "Early monetary union": "1999–2007", "Financial crisis": "2008–09", "Sovereign debt crisis": "2010–14", "Recovery": "2015–19", "Pandemic": "2020–21", "Energy crisis": "2022–24" };
+const FEAT = [["universal", "Universal"], ["temporary", "Temporary"], ["income_tested", "Income-tested"]];
+let feat = "universal";
+function segButtons(host, items, get, set) { host.innerHTML = items.map(([k, l]) => `<button aria-pressed="${k === get()}" data-k="${k}">${l}</button>`).join(""); host.querySelectorAll("button").forEach(b => b.onclick = () => { set(b.dataset.k); host.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x.dataset.k === get())); }); }
+segButtons($("#designSeg"), FEAT, () => feat, k => { feat = k; drawDesign(); });
+function drawDesign() {
+  const host = $("#design"); host.innerHTML = "";
+  const W = width("#design"), m = { t: 8, r: 22, b: 26, l: 150 }, rowH = 30, H = m.t + m.b + rowH * EPIS.length;
+  const vals = EPIS.map(e => ({ e, c: (D.design.find(d => d.episode === e && d.side === "Contractionary") || {})[feat], x: (D.design.find(d => d.episode === e && d.side === "Expansionary") || {})[feat] }));
+  const hi = Math.max(20, ...vals.flatMap(v => [v.c || 0, v.x || 0])); const ticks = niceTicks(0, hi, 5); const top = ticks[ticks.length - 1];
+  const x = v => m.l + v / top * (W - m.l - m.r);
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "Design of contractionary and expansionary measures by episode" }, host);
+  ticks.forEach(t => { el("line", { x1: x(t), x2: x(t), y1: m.t, y2: H - m.b, stroke: t === 0 ? css("--axis") : css("--grid") }, svg); el("text", { x: x(t), y: H - 8, "text-anchor": "middle" }, svg).textContent = t + "%"; });
+  vals.forEach((v, i) => {
+    const cy = m.t + i * rowH + rowH / 2;
+    const t1 = el("text", { x: m.l - 10, y: cy - 1, "text-anchor": "end", class: "lab" }, svg); t1.textContent = v.e;
+    el("text", { x: m.l - 10, y: cy + 12, "text-anchor": "end" }, svg).textContent = EPYRS[v.e];
+    if (v.c != null && v.x != null) el("line", { x1: x(v.c), x2: x(v.x), y1: cy, y2: cy, stroke: css("--axis"), "stroke-width": 2 }, svg);
+    [["c", "--cons", "Contractionary"], ["x", "--exp", "Expansionary"]].forEach(([k, col, lab]) => { if (v[k] == null) return; el("circle", { cx: x(v[k]), cy, r: 6, fill: css(col), stroke: css("--surface-1"), "stroke-width": 2 }, svg); });
+    const hit = el("rect", { x: 0, y: cy - rowH / 2, width: W, height: rowH, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", ev => showTip(ev, `<b>${v.e} (${EPYRS[v.e]})</b><div class="r"><span>Contractionary</span><span>${pct(v.c)}</span></div><div class="r"><span>Expansionary</span><span>${pct(v.x)}</span></div><div style="color:var(--ink-2);margin-top:4px">${FEAT.find(f => f[0] === feat)[1]} share of gross first-year impact</div>`));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+}
+
+// ---------- motive mix ----------
+const MOT = ["Fiscal consolidation", "Economic expansion", "Redistribution", "Public investment", "Administrative / regulatory", "Foreign policy", "Other"];
+let side = "Contractionary", mixTable = false;
+segButtons($("#sideSeg"), [["Contractionary", "Contractionary"], ["Expansionary", "Expansionary"]], () => side, k => { side = k; drawMix(); });
+$("#mixLegend").innerHTML = MOT.map((mo, i) => `<span style="--c:var(--m${i + 1})">${mo}</span>`).join("");
+$("#mixTableBtn").onclick = () => { mixTable = !mixTable; $("#mixTableBtn").textContent = mixTable ? "Show as chart" : "Show as table"; drawMix(); };
+function drawMix() {
+  const host = $("#mix"); host.innerHTML = "";
+  const get = (e, mo) => (D.motive_mix.find(d => d.episode === e && d.side === side && d.motive === mo) || { share: 0 }).share;
+  if (mixTable) {
+    host.innerHTML = `<div class="tablewrap" style="max-height:none"><table><thead><tr><th>Episode</th>${MOT.map(m => `<th class="num">${m}</th>`).join("")}</tr></thead><tbody>${EPIS.map(e => `<tr style="cursor:default"><td>${e}</td>${MOT.map(m => `<td class="num">${pct(get(e, m))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    return;
+  }
+  const W = width("#mix"), m = { t: 4, r: 22, b: 24, l: 150 }, rowH = 30, H = m.t + m.b + rowH * EPIS.length;
+  const x = v => m.l + v / 100 * (W - m.l - m.r);
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "Stated motivation by episode" }, host);
+  [0, 25, 50, 75, 100].forEach(t => el("text", { x: x(t), y: H - 8, "text-anchor": "middle" }, svg).textContent = t + "%");
+  EPIS.forEach((e, i) => {
+    const y = m.t + i * rowH + 5, h = rowH - 10; let acc = 0;
+    el("text", { x: m.l - 10, y: y + h / 2 + 4, "text-anchor": "end", class: "lab" }, svg).textContent = e;
+    MOT.forEach((mo, k) => {
+      const v = get(e, mo); if (v <= 0) return;
+      const x0 = x(acc), x1 = x(acc + v); acc += v;
+      const r = el("rect", { x: x0 + 1, y, width: Math.max(0.5, x1 - x0 - 2), height: h, rx: 3, fill: css("--m" + (k + 1)) }, svg);
+      r.addEventListener("mousemove", ev => showTip(ev, `<b>${e} (${EPYRS[e]}), ${side.toLowerCase()} measures</b><div class="r"><span>${mo}</span><span>${pct(v)}</span></div>`));
+      r.addEventListener("mouseleave", hideTip);
+    });
+  });
+}
+
+// ---------- eligible-share histogram ----------
+function drawHist() {
+  const host = $("#hist"); host.innerHTML = "";
+  const H0 = D.share_hist, W = width("#hist"), H = 244, m = { t: 26, r: 10, b: 30, l: 44 };
+  const labs = H0.bins.slice(0, -1).map((b, i) => `${b}–${H0.bins[i + 1]}%`);
+  const hi = Math.max(...H0.counts); const ticks = niceTicks(0, hi, 4); const top = ticks[ticks.length - 1];
+  const y = v => m.t + (top - v) / top * (H - m.t - m.b);
+  const bw = (W - m.l - m.r) / H0.counts.length;
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "Distribution of eligible shares" }, host);
+  ticks.forEach(t => { el("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: t === 0 ? css("--axis") : css("--grid") }, svg); el("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }, svg).textContent = t; });
+  H0.counts.forEach((c, i) => {
+    const x0 = m.l + i * bw + 1, w = bw - 2;
+    el("path", { d: roundedBar(x0, y(c), w, y(0) - y(c), true), fill: css("--cons") }, svg);
+    el("text", { x: x0 + w / 2, y: H - 10, "text-anchor": "middle" }, svg).textContent = W < 620 ? H0.bins[i] : labs[i];
+    const hit = el("rect", { x: x0, y: m.t, width: w, height: H - m.t - m.b, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", ev => showTip(ev, `<b>Eligible share ${labs[i]}</b><div class="r"><span>Measures</span><span>${c}</span></div><div class="r"><span>Share of evaluated</span><span>${pct(100 * c / H0.n)}</span></div>`));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+  el("text", { x: 4, y: 11 }, svg).textContent = "measures";
+  const note = document.createElement("p"); note.className = "note"; note.textContent = `${H0.n.toLocaleString("en")} measures; median eligible share ${H0.median}% of the population.`; host.appendChild(note);
+}
+
+// ---------- browser ----------
+const P = D.preview;
+const fC = $("#fCountry"), fY = $("#fYear"), fM = $("#fMotive"), fT = $("#fTarget"), q = $("#q");
+fC.innerHTML = `<option value="">All</option>` + codes.map(c => `<option value="${c}">${C[c]}</option>`).join("");
+const yrs = [...new Set(P.map(r => r.year))].sort(); fY.innerHTML = `<option value="">All</option>` + yrs.map(y => `<option>${y}</option>`).join("") + `<option value="ex">Worked examples</option>`;
+fM.innerHTML = `<option value="">All</option>` + MOT.map(m => `<option>${m}</option>`).join("");
+let sel = null;
+function shareTxt(r) { if (r.eligible_share_pct == null) return "–"; const s = pct(r.eligible_share_pct); return r.eligible_share_region_pct != null && Math.abs(r.eligible_share_region_pct - r.eligible_share_pct) > 1e-6 ? s + "*" : s; }
+function drawTable() {
+  const term = q.value.trim().toLowerCase();
+  const rows = P.filter(r => (!fC.value || r.country === fC.value) && (!fY.value || (fY.value === "ex" ? r.worked_example : String(r.year) === fY.value)) && (!fM.value || r.motivation_label === fM.value) && (!fT.value || (fT.value === "t" ? r.targeted === true : r.targeted === false)) && (!term || [r.measure, r.target_population, r.motivation_text, r.afg_category_label].some(s => s && s.toLowerCase().includes(term))));
+  $("#count").textContent = `${rows.length.toLocaleString("en")} of ${P.length.toLocaleString("en")} measures`;
+  $("#tbl tbody").innerHTML = rows.slice(0, 400).map(r => `<tr data-id="${r.measure_id}" class="${r.measure_id === sel ? "sel" : ""}"><td>${esc(C[r.country])}</td><td class="num">${r.year}</td><td title="${esc(r.measure)}">${esc(r.measure.length > 110 ? r.measure.slice(0, 107) + "…" : r.measure)}${r.worked_example ? '<span class="pill">worked example</span>' : ""}</td><td>${esc(r.motivation_label || "–")}</td><td class="num">${r.impact_t_pct_gdp == null ? "–" : (r.impact_t_pct_gdp > 0 ? "+" : "") + fmt(r.impact_t_pct_gdp, 3)}</td><td class="num">${shareTxt(r)}</td></tr>`).join("") + (rows.length > 400 ? `<tr style="cursor:default"><td colspan="6" class="note">Showing the first 400; refine the search to see more.</td></tr>` : "");
+  $("#tbl tbody").querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = () => { sel = tr.dataset.id; showDetail(P.find(r => r.measure_id === sel)); $("#tbl tbody").querySelectorAll("tr").forEach(x => x.classList.toggle("sel", x.dataset.id === sel)); });
+}
+function showDetail(r) {
+  const row = (k, v) => v == null || v === "" ? "" : `<dt>${k}</dt><dd>${v}</dd>`;
+  const imp = r.impact_t == null ? null : `${r.impact_t > 0 ? "+" : ""}${fmt(r.impact_t, 3)} ${esc(r.impact_unit)} (${r.impact_t_pct_gdp > 0 ? "+" : ""}${fmt(r.impact_t_pct_gdp, 3)}% GDP), ${esc(r.measure_direction)}`;
+  let share = null;
+  if (r.eligible_share_pct != null) { share = pct(r.eligible_share_pct, 2); if (r.eligible_share_region_pct != null && Math.abs(r.eligible_share_region_pct - r.eligible_share_pct) > 1e-6) share += ` of the NUTS-1 macro-region; ${pct(r.eligible_share_region_pct, 2)} rescaled to the region of the statute`; }
+  $("#detail").innerHTML = `<h3>${esc(r.measure)}</h3><dl>
+    ${row("Measure ID", `<code>${esc(r.measure_id)}</code>`)}${row("Country, year", `${esc(r.country_name)}, ${r.year}`)}${row("Instrument", `${esc(r.afg_category_label)} (${esc(r.tax_or_spending)})`)}${row("First-year impact", imp)}
+    ${row("Motivation", esc(r.motivation_label))}${row("Stated rationale", esc(r.motivation_text))}${row("Cyclicality", esc(r.cyclicality_label))}${row("Trigger episode", r.trigger_episode && r.trigger_episode !== "NONE" ? esc(r.trigger_episode.replace(/_/g, " ").toLowerCase()) : null)}
+    ${row("Targeted", r.targeted === true ? "Yes" : r.targeted === false ? "No (universal)" : null)}${row("Target population", esc(r.target_population))}${row("Main target group", r.targeted ? esc(r.target_group) : null)}${row("Income ceiling", r.target_income_max != null ? `${r.target_income_max.toLocaleString("en")} ${esc(r.target_income_type || "")}` : null)}
+    ${row("Observable in EU-SILC", esc(r.survey_observability))}${row("Survey rule", r.survey_rule ? `<code>${esc(r.survey_rule)}</code>` : null)}${row("Eligibility", esc(r.eligibility_status))}${row("Eligible share", share)}
+    ${row("Information found", esc(r.information_found_label))}${row("Source", [r.source_document, r.source_page].filter(Boolean).map(esc).join(", "))}${row("Enacting instrument", esc(r.source_law))}
+  </dl>${r.source_excerpt ? `<blockquote>${esc(r.source_excerpt)}</blockquote>` : ""}`;
+}
+[q, fC, fY, fM, fT].forEach(e => e.addEventListener("input", drawTable));
+
+function drawAll() { drawBars(); drawHeat(); drawDesign(); drawMix(); drawHist(); }
+drawAll(); drawTable();
+const ex = P.find(r => r.measure_id === "NLD-2023-0004"); if (ex) { sel = ex.measure_id; showDetail(ex); drawTable(); }
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawAll, 150); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+</script>
+</body>
+</html>

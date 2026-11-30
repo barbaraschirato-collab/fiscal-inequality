@@ -1,0 +1,79 @@
+column,layer,label,description,filled_pct,type
+measure_id,1. Measure,Measure ID,"Unique, stable identifier: ISO3-YEAR-sequence.",100.0,str
+country,1. Measure,Country (code),"Country code (ISO3; Greece is HEL, as in AFG).",100.0,str
+country_name,1. Measure,Country,Country name.,100.0,str
+year,1. Measure,Year,Year t of the budget or mid-year decision in which the measure is first announced.,100.0,int64
+measure,1. Measure,Measure,"Self-explanatory description of the measure, written from the source documents.",100.0,str
+afg_category,1. Measure,Instrument (code),"Instrument category of Alesina, Favero and Giavazzi (2019), 27 codes.",100.0,str
+afg_category_label,1. Measure,Instrument,Label of afg_category.,100.0,str
+afg_component,1. Measure,AFG component,"Broader AFG component (e.g. Transfers, Personal Income Tax).",100.0,str
+tax_or_spending,1. Measure,Tax or spending,Side of the budget: Tax or Spending.,100.0,str
+fiscal_channel,1. Measure,Fiscal channel,"TAX (taxes on households), TRANSFER (transfers to households) or OTHER (government consumption, investment, firms).",100.0,str
+impact_t,2. Budgetary impact,Impact t,"Budgetary impact in year t, relative to the no-policy-change baseline. Positive = improves the balance (consolidation), negative = worsens it (expansion). Unit: impact_unit.",100.0,float64
+impact_t1,2. Budgetary impact,Impact t+1,Change in impact in t+1 (impacts are changes in level; a permanent measure has no further impact).,100.0,float64
+impact_t2,2. Budgetary impact,Impact t+2,Change in impact in t+2.,100.0,float64
+impact_t3,2. Budgetary impact,Impact t+3,Change in impact in t+3.,100.0,float64
+impact_t4,2. Budgetary impact,Impact t+4,Change in impact in t+4.,100.0,float64
+impact_t5,2. Budgetary impact,Impact t+5,Change in impact in t+5 (non-zero for 8 measures).,18.0,float64
+impact_unit,2. Budgetary impact,Impact unit,"EUR bn, or DKK bn for Denmark.",100.0,str
+impact_t_pct_gdp,2. Budgetary impact,Impact t (% GDP),impact_t in per cent of nominal GDP of the same year and currency.,100.0,float64
+impact_t1_pct_gdp,2. Budgetary impact,Impact t+1 (% GDP),impact_t1 in per cent of nominal GDP of year t.,100.0,float64
+impact_t2_pct_gdp,2. Budgetary impact,Impact t+2 (% GDP),impact_t2 in per cent of nominal GDP of year t.,100.0,float64
+impact_t3_pct_gdp,2. Budgetary impact,Impact t+3 (% GDP),impact_t3 in per cent of nominal GDP of year t.,100.0,float64
+impact_t4_pct_gdp,2. Budgetary impact,Impact t+4 (% GDP),impact_t4 in per cent of nominal GDP of year t.,100.0,float64
+impact_t5_pct_gdp,2. Budgetary impact,Impact t+5 (% GDP),impact_t5 in per cent of nominal GDP of year t.,18.0,float64
+measure_direction,2. Budgetary impact,Measure direction,"Sign of impact_t: consolidation (extractive), expansion (supportive) or neutral (zero impact in t).",100.0,str
+country_year_stance_pct_gdp,2. Budgetary impact,Country-year stance (% GDP),"Sum of impact_t over all measures of the country-year, % of GDP. Positive = net consolidation.",100.0,float64
+country_year_phase,2. Budgetary impact,Country-year phase,CONSOLIDATION or EXPANSION: sign of country_year_stance_pct_gdp.,100.0,str
+timing_measure,2. Budgetary impact,Collection-timing measure,"TRUE for measures that only shift when taxes are collected or refunded (instalments, early refunds); entered with the printed first-year effect and its reversal. For robustness checks.",100.0,bool
+source_main,3. Sources,Main source,Main source of the country-year (AFG narrative files or the extension).,100.0,str
+source_document,3. Sources,Source document,Document in which the measure was located.,83.9,str
+source_page,3. Sources,Page / table,"Page, table or article in source_document.",74.6,str
+source_law,3. Sources,Enacting instrument,"Law, decree or article that enacts the measure, where the documents name it.",36.6,str
+source_excerpt,3. Sources,Source excerpt,"Verbatim excerpt, in the original language, on which motivation and targeting rest.",73.8,str
+information_found,3. Sources,Information found (code),"A = measure located in the documents and enacting instrument cited; B = located, no instrument cited; C = not located in the retrieved passages (fields coded from the measure description).",97.9,str
+information_found_label,3. Sources,Information found,Label of information_found.,97.9,str
+corrected_in_review,3. Sources,Corrected in review,TRUE when a field of the record was corrected in the validation and audit rounds (releases 1.1-1.11).,100.0,bool
+targeted,4. Targeting,Targeted,TRUE when the statute restricts the measure to part of the population; FALSE for universal measures.,99.9,object
+n_target_dimensions,4. Targeting,Number of targeting dimensions,"Dimensions restricted (age, income, employment, household, sector, region, other).",100.0,int64
+target_dimensions,4. Targeting,Targeting dimensions,"The dimensions counted, e.g. 'employment; income'.",59.7,str
+target_subnational_govt,4. Targeting,Recipient: sub-national government,TRUE when the stated recipients are sub-national governments rather than households or firms.,100.0,bool
+target_population,4. Targeting,Target population,"Target population in one sentence, in English.",69.2,str
+target_age_min,4. Targeting,Age from,Lower age bound.,2.0,float64
+target_age_max,4. Targeting,Age to,Upper age bound.,1.5,float64
+target_income_min,4. Targeting,Income from,"Lower income bound, in the income concept of target_income_type.",6.0,float64
+target_income_max,4. Targeting,Income to,Upper income bound; for tiered schedules the highest ceiling (tiers kept in target_other_criteria).,4.3,float64
+target_income_type,4. Targeting,Income concept,"Income concept of the statute (gross, net, disposable, or a national concept).",8.7,str
+target_income_tested,4. Targeting,"Income-tested, no amount",TRUE when eligibility depends on income or resources but the documents state no threshold.,100.0,object
+target_employment_status,4. Targeting,Employment status,"Employment criterion (employees, self-employed, unemployed, pensioners, ...).",38.4,str
+target_household_type,4. Targeting,Household type,Household-composition criterion.,9.4,str
+target_sector,4. Targeting,Sector,Sector or industry criterion.,45.2,str
+target_region,4. Targeting,Region,Sub-national geographic criterion.,30.9,str
+target_other_criteria,4. Targeting,Other criteria,"Criteria outside the structured fields, and benefit tiers.",69.8,str
+target_group,4. Targeting,Main target group,"employee, pensioner, low-income, self-employed, unemployed, disabled, student, family, other.",82.1,str
+vulnerable_flag,4. Targeting,Vulnerable group,TRUE when the measure targets a vulnerable group (see vulnerable_categories).,17.3,object
+vulnerable_categories,4. Targeting,Vulnerable categories,"Vulnerable groups named: migrants/refugees, long-term unemployed, widows/survivors, energy poverty, homeless, carers, youth, Roma/minorities.",2.9,str
+criteria_completeness,4. Targeting,Completeness of criteria,"Targeted measures only: high / medium / low. Combines the number of criteria recorded, whether the income threshold is numerical, whether the survey rule can be evaluated and whether an excerpt supports it.",58.4,str
+motivation_text,5. Stated motivation,Stated rationale,"Free-text summary of the motivation stated in the documents, in the words of the source.",99.8,str
+motivation_category,5. Stated motivation,Motivation (code),"Dominant stated motivation, 1-7 (see motivation_label).",99.8,float64
+motivation_label,5. Stated motivation,Motivation,Label of motivation_category.,99.8,str
+cyclicality,5. Stated motivation,Cyclicality (code),"1 Cyclical (invokes current macro conditions), 2 Structural, 3 Neither, 4 Non-economic shock, 9 Unclear.",100.0,int64
+cyclicality_label,5. Stated motivation,Cyclicality,Label of cyclicality.,100.0,str
+trigger_episode,5. Stated motivation,Trigger episode,"Episode named in the rationale: FINANCIAL_CRISIS_2008, COVID_19, ENERGY_CRISIS, EU_FISCAL_RULES, EU_IMF_PROGRAMME, ...; NONE if none.",100.0,str
+exog_cycle,5. Stated motivation,Exogenous to the cycle,TRUE when cyclicality is not cyclical (code 1).,100.0,bool
+exog_distribution,5. Stated motivation,Exogenous to distribution,TRUE when the motivation is not redistribution (category 3).,100.0,bool
+survey_observability,6. Survey mapping,Observable in survey,full / partial (proxy) / none: whether EU-SILC can represent the target population.,59.7,str
+eval_survey,6. Survey mapping,Evaluation survey,Survey on which the rule is written: EU-SILC (2004-2024) or ECHP (1994-2003).,59.7,str
+survey_rule,6. Survey mapping,Survey rule (EU-SILC),"Eligibility criteria written as conditions on EU-SILC variables; '&' joins conditions, OR joins household-type blocks.",59.7,str
+survey_rule_echp,6. Survey mapping,Survey rule (ECHP),"Rule translated to ECHP variables, for 1994-2003.",9.5,str
+echp_status,6. Survey mapping,ECHP translation,exact / approx / reduced / not_evaluable / universal / not_observable.,9.5,str
+complementary_survey,6. Survey mapping,Complementary survey,"Survey that can represent the population when EU-SILC cannot (HBS with COICOP category for consumption, LFS, EHIS), or none.",50.3,str
+not_observable_criteria,6. Survey mapping,Criteria not observable,Statutory criteria that no survey variable represents.,59.6,str
+mapping_rationale,6. Survey mapping,Mapping rationale,Short justification of the survey rule.,59.7,str
+eligibility_status,7. Eligible share (EU-SILC),Eligibility status,OK / PARTIAL / UNIVERSAL / NOT OBSERVABLE / NO DATA FOR YEAR / NOT TARGETED; NOT EVALUATED for 1994-2003.,100.0,str
+eligible_share_pct,7. Eligible share (EU-SILC),Eligible share (%),"Headline. Weighted % of the population (persons, or households for household rules) satisfying the survey rule, EU-SILC cross-section of year t. For region-specific measures the region is evaluated at the NUTS-1 macro-region, the finest level in the EU-SILC user database (see eligible_share_region_pct).",28.5,float64
+eligible_share_region_pct,7. Eligible share (EU-SILC),"Eligible share, region (%)","Equal to eligible_share_pct except for region-specific measures (regional_share = TRUE), where the share is rescaled from the NUTS-1 macro-region to the region named in the statute, as % of the national population.",28.5,float64
+regional_share,7. Eligible share (EU-SILC),Region-specific share,TRUE when eligible_share_pct refers to the NUTS-1 macro-region and eligible_share_region_pct to the region of the statute (26 Italian measures).,100.0,bool
+eligibility_conditions_applied,7. Eligible share (EU-SILC),Conditions applied,Conditions actually evaluated in that EU-SILC wave.,28.5,str
+eligibility_flags,7. Eligible share (EU-SILC),Eligibility flags,"Conditions that could not be evaluated in that wave, and bound warnings.",0.3,str
+in_analytic_sample,7. Eligible share (EU-SILC),In analytic sample,TRUE for the targeted measures with an evaluated survey rule used in the distributional analysis of the paper.,100.0,object

@@ -3,10 +3,14 @@ validation.py
 ─────────────────────────────────────────────────────────────────────────────
 Two independent validation layers:
 
-  1. compute_mechanical_confidence()
-       Scores each extracted measure from 0–100 using observable signals
-       (source found, law found, income numeric, etc.).
-       Replaces Claude's self-reported confidence, which is unreliable.
+  1. compute_mechanical_confidence()   [legacy, retained for continuity]
+       Scores each extracted measure from 0–100 using observable signals.
+       It mixes two different things — how well the documents were read, and
+       whether the measure has a target at all — so a universal measure scores
+       low although nothing went wrong. Superseded by the two measures below,
+       which separate them:
+         compute_evidence_tier()           documentation of the coded fields
+         compute_targeting_completeness()  completeness of the statutory rule
 
   2. validate_against_seed() / print_seed_validation_report()
        Compares pipeline output to the hand-coded ITA 2013 seed case and
@@ -115,6 +119,123 @@ def compute_mechanical_confidence(extracted: dict, mapping: dict) -> dict:
         "confidence_score":   round(score, 1),
         "confidence_grade":   grade,
         "confidence_signals": signals,
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EXTRACTION EVIDENCE TIER  (all measures)
+#
+# Every measure has a documented source in the narrative layer: the country
+# chapter records the document, table and page from which the measure and its
+# budgetary path were read. The tier below does not record that. It records
+# whether the *coded motivation and targeting fields* are backed by a passage
+# the extraction stage located and quoted, and whether the enacting instrument
+# was identified:
+#
+#   A  the measure was located in a source document, a verbatim excerpt was
+#      retained, and a legal identifier was extracted
+#   B  located and quoted, but the documents cite no enacting instrument
+#   C  not located in the retrieved passages: the coded fields rest on the
+#      measure description of the narrative layer alone
+#
+# Tier C is concentrated in countries whose budget documents list measures in
+# tables without describing them in prose. It is a property of the documentary
+# record, not of the measure.
+# ─────────────────────────────────────────────────────────────────────────────
+
+_EMPTY = (None, "NA", "", "null", "None", "nan")
+
+
+def _present(value) -> bool:
+    return str(value).strip() not in _EMPTY and value is not None
+
+
+def compute_evidence_tier(extracted: dict) -> dict:
+    """
+    Returns {"evidence_tier": "A"|"B"|"C", "evidence_signals": {...}}.
+    """
+    located = extracted.get("source_document_found") is True
+    excerpt = _present(extracted.get("source_excerpt_original"))
+    law     = _present(extracted.get("source_law_identifier"))
+    page    = _present(extracted.get("source_page_reference"))
+
+    if located and excerpt and law:
+        tier = "A"
+    elif located or excerpt:
+        tier = "B"
+    else:
+        tier = "C"
+
+    return {
+        "evidence_tier": tier,
+        "evidence_signals": {
+            "located": 1.0 if located else 0.0,
+            "excerpt": 1.0 if excerpt else 0.0,
+            "law":     1.0 if law else 0.0,
+            "page":    1.0 if page else 0.0,
+        },
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TARGETING COMPLETENESS  (measures that state a target)
+#
+# Defined only where target_population_found is True, so that a universal
+# measure is not scored as a poor extraction. It answers: how completely is the
+# statutory rule of this measure coded, and can it be executed against the
+# survey? Universal measures receive None.
+#
+#   criterion_depth  number of structured criteria coded (0-3+, capped)
+#   income_numeric   a positive numerical income threshold is present
+#   executable       at least one survey variable was returned
+#   excerpt          a verbatim excerpt supports the criteria
+# ─────────────────────────────────────────────────────────────────────────────
+
+TARGETING_WEIGHTS = {
+    "criterion_depth": 35,
+    "income_numeric":  25,
+    "executable":      25,
+    "excerpt":         15,
+}
+
+_CRITERION_FIELDS = (
+    "target_income_max", "target_income_min", "target_age_min", "target_age_max",
+    "target_employment_status", "target_household_type", "target_sector",
+    "target_geographic", "target_other_criteria",
+)
+
+
+def compute_targeting_completeness(extracted: dict, mapping: dict) -> dict:
+    """
+    Returns {"targeting_score": float|None, "targeting_grade": str|None,
+             "targeting_signals": dict}. None for universal measures.
+    """
+    if extracted.get("target_population_found") is not True:
+        return {"targeting_score": None, "targeting_grade": None,
+                "targeting_signals": {}}
+
+    n_criteria = sum(
+        1 for f in _CRITERION_FIELDS
+        if _present(extracted.get(f)) and str(extracted.get(f)).lower() != "all"
+    )
+    try:
+        income_numeric = 1.0 if float(extracted.get("target_income_max")) > 0 else 0.0
+    except (TypeError, ValueError):
+        income_numeric = 0.0
+
+    signals = {
+        "criterion_depth": min(n_criteria, 3) / 3,
+        "income_numeric":  income_numeric,
+        "executable":      1.0 if (mapping.get("eurostat_mapping_found")
+                                   and mapping.get("eurostat_variables")) else 0.0,
+        "excerpt":         1.0 if _present(extracted.get("source_excerpt_original")) else 0.0,
+    }
+    score = sum(TARGETING_WEIGHTS[k] * v for k, v in signals.items())
+    grade = "high" if score >= 70 else ("medium" if score >= 45 else "low")
+    return {
+        "targeting_score":   round(score, 1),
+        "targeting_grade":   grade,
+        "targeting_signals": signals,
     }
 
 

@@ -1,0 +1,9 @@
+# full dataset and internal files are never pushed
+full_data_private/
+*_private*
+__pycache__/
+*.pyc
+.env
+.vscode/
+*PRIVATE*
+*.zip

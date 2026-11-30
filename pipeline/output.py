@@ -195,7 +195,12 @@ def export_to_excel(
     """
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     years_sorted = sorted(results_by_year.keys())
-    output_path  = OUTPUT_DIR / f"{country}_{'_'.join(years_sorted)}_Extended.xlsx"
+    # Use "YYYY_YYYY" range when >2 years to avoid Windows MAX_PATH limit
+    if len(years_sorted) > 2:
+        year_label = f"{years_sorted[0]}_{years_sorted[-1]}"
+    else:
+        year_label = "_".join(years_sorted)
+    output_path  = OUTPUT_DIR / f"{country}_{year_label}_Extended.xlsx"
 
     # Combined DataFrame across all years
     all_results  = [row for yr in years_sorted for row in results_by_year[yr]]

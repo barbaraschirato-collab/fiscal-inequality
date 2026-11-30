@@ -20,9 +20,10 @@ When run_multi_year is called:
     -> runs from scratch
 
 Practical effect:
-  python fiscal_agent.py            # runs 2013 then 2014 fresh
+  python fiscal_agent.py            # runs ITA 2013 then 2014 fresh
   python fiscal_agent.py            # re-runs: both skipped instantly, Excel rebuilt
   python fiscal_agent.py --years 2012 2013 2014  # 2013+2014 skipped, 2012 extracted
+  python fiscal_agent.py --country FRA --years 2010 2011 2012
 
 Output: {country}_{year1}_{year2}_Extended.xlsx
   Sheets: Dictionary | Data | 2013 | 2014 | Seed Validation
@@ -63,6 +64,8 @@ from mapping import (
 )
 from validation import (
     compute_mechanical_confidence,
+    compute_evidence_tier,
+    compute_targeting_completeness,
     validate_against_seed,
     print_seed_validation_report,
 )
@@ -78,8 +81,31 @@ from output import (
 # CACHED PREFIX BUILDERS
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _build_source_prefix(source_docs: dict) -> list:
-    """Ephemeral Sonnet cache block for this year's source documents."""
+# Human-readable country names for the system prompt
+_COUNTRY_NAMES: dict[str, str] = {
+    "ITA": "Italian",
+    "FRA": "French",
+    "DEU": "German",
+    "ESP": "Spanish",
+    "IRL": "Irish",
+    "PRT": "Portuguese",
+    "NLD": "Dutch",
+    "BEL": "Belgian (bilingual French/Dutch)",
+    "AUT": "Austrian (German language, Austrian legal/tax system)",
+    "FIN": "Finnish",
+    "HEL": "Greek",
+    "DNK": "Danish",
+    "GBR": "UK",
+    "USA": "US",
+}
+
+
+def _build_source_prefix(source_docs: dict, country: str = "ITA") -> list:
+    """
+    Ephemeral Sonnet cache block for this year's source documents.
+    The system prompt is country-aware to correctly set Claude's expertise context.
+    """
+    country_adj = _COUNTRY_NAMES.get(country.upper(), country)
     full_text = "\n\n".join(
         f"{'─'*50}\nDOCUMENT: {name}\n{'─'*50}\n{text}"
         for name, text in source_docs.items()
@@ -87,8 +113,8 @@ def _build_source_prefix(source_docs: dict) -> list:
     return [{
         "type": "text",
         "text": (
-            "You are a senior fiscal policy researcher expert in European public finance, "
-            "Italian budget documents, and Eurostat microdata.\n\n"
+            f"You are a senior fiscal policy researcher expert in European public finance, "
+            f"{country_adj} budget documents, and Eurostat microdata.\n\n"
             "FULL SOURCE DOCUMENTS FOR THIS COUNTRY-YEAR:\n"
             + full_text[:SOURCE_CACHE_LIMIT]
         ),
@@ -97,7 +123,7 @@ def _build_source_prefix(source_docs: dict) -> list:
 
 
 def _build_dict_prefix(eurostat_text: str) -> list:
-    """Ephemeral Haiku cache block for Eurostat dictionaries (shared across years)."""
+    """Ephemeral cache block for the mapping model for Eurostat dictionaries (shared across years)."""
     return [{
         "type": "text",
         "text": (
@@ -113,12 +139,18 @@ def _build_dict_prefix(eurostat_text: str) -> list:
 # OUTPUT ROW BUILDER
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _build_output_row(afg_row, extracted, mapping, confidence):
+def _build_output_row(afg_row, extracted, mapping, confidence,
+                      evidence=None, targeting=None):
     extracted["confidence_score"]   = confidence["confidence_score"]
     extracted["confidence_grade"]   = confidence["confidence_grade"]
     extracted["confidence_signals"] = json.dumps(
         confidence["confidence_signals"], ensure_ascii=False
     )
+    if evidence is not None:
+        extracted["evidence_tier"] = evidence["evidence_tier"]
+    if targeting is not None:
+        extracted["targeting_score"] = targeting["targeting_score"]
+        extracted["targeting_grade"] = targeting["targeting_grade"]
     combined  = {**extracted, **mapping}
     all_cols  = (TARGET_POPULATION_COLS + EUROSTAT_MAPPING_COLS
                  + MOTIVATION_COLS + SOURCE_REFERENCE_COLS
@@ -190,8 +222,8 @@ def run_pipeline(country, year, client, cached_dict_prefix):
     seed_data    = example_as_seed(example_df)
     print(f"  Prompt example : {len(example_text):,} chars  |  Seed: {len(seed_data)}\n")
 
-    # Sonnet source prefix (year-specific)
-    cached_source_prefix = _build_source_prefix(source_docs)
+    # Sonnet source prefix (year-specific, country-aware system prompt)
+    cached_source_prefix = _build_source_prefix(source_docs, country=country)
     print(f"  Source prefix  : {len(cached_source_prefix[0]['text']):,} chars\n")
 
     # Load checkpoint
@@ -220,7 +252,8 @@ def run_pipeline(country, year, client, cached_dict_prefix):
 
             print(f"  [{i+1:>3}/{n_afg}] {measure[:70]}...")
 
-            source_chunk = build_source_context(source_docs, measure)
+            # Pass country to chunking for language-aware relevance scoring
+            source_chunk = build_source_context(source_docs, measure, country=country)
 
             extracted, ext_usage = extract_from_sources(
                 measure=measure, category1=category1, category2=category2,
@@ -233,7 +266,10 @@ def run_pipeline(country, year, client, cached_dict_prefix):
             token_tracker["extraction_output"]       += ext_usage["output"]
             token_tracker["extraction_cached_input"] += ext_usage["cache_read"]
 
-            extracted = enrich_with_fallback_numbers(measure, source_docs, extracted)
+            # Pass country to fallback for language-aware income detection
+            extracted = enrich_with_fallback_numbers(
+                measure, source_docs, extracted, country=country
+            )
 
             if extracted.get("target_population_found") is True:
                 mapping, map_usage = map_to_eurostat(
@@ -242,7 +278,7 @@ def run_pipeline(country, year, client, cached_dict_prefix):
                     cached_dict_prefix=cached_dict_prefix,
                     client=client, country=country,
                 )
-                mapping = force_obvious_mappings(extracted, mapping)
+                mapping = force_obvious_mappings(extracted, mapping, year=year)
                 token_tracker["mapping_input"]        += map_usage["input"]
                 token_tracker["mapping_output"]       += map_usage["output"]
                 token_tracker["mapping_cached_input"] += map_usage["cache_read"]
@@ -250,8 +286,11 @@ def run_pipeline(country, year, client, cached_dict_prefix):
                 mapping = dict(EMPTY_MAPPING)
 
             confidence = compute_mechanical_confidence(extracted, mapping)
+            evidence   = compute_evidence_tier(extracted)
+            targeting  = compute_targeting_completeness(extracted, mapping)
             results.append(
-                _build_output_row(row.to_dict(), extracted, mapping, confidence)
+                _build_output_row(row.to_dict(), extracted, mapping, confidence,
+                                  evidence=evidence, targeting=targeting)
             )
 
             # Periodic checkpoint
@@ -286,13 +325,13 @@ def run_multi_year(country="ITA", years=None):
 
     Shared across ALL years (loaded once):
       - Anthropic API client
-      - Eurostat dictionaries + Haiku cached prefix
+      - Eurostat dictionaries + mapping-model cached prefix
 
     Per year (reloaded each iteration):
       - AFG measures filtered to that year
-      - Source documents  (ITA_2013_*.pdf  vs  ITA_2014_*.pdf)
-      - Example/seed sheet (correct tab of Italy_2013_2014.xlsx)
-      - Sonnet source prefix
+      - Source documents  (FRA_2014_*.pdf  vs  FRA_2015_*.pdf)
+      - Example/seed sheet (correct tab of France_YYYY_YYYY.xlsx if present)
+      - Sonnet source prefix (country-aware system prompt)
     """
     if years is None:
         years = ["2013", "2014"]
@@ -363,9 +402,10 @@ if __name__ == "__main__":
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
-            "  python fiscal_agent.py                          # ITA 2013+2014\n"
-            "  python fiscal_agent.py --years 2014             # ITA 2014 only\n"
-            "  python fiscal_agent.py --country FRA --years 2010 2011\n"
+            "  python fiscal_agent.py                              # ITA 2013+2014\n"
+            "  python fiscal_agent.py --years 2014                 # ITA 2014 only\n"
+            "  python fiscal_agent.py --country FRA --years 2010 2011 2012\n"
+            "  python fiscal_agent.py --country FRA --years 1994 1995 1996 1997 1998\n"
         ),
     )
     parser.add_argument("--country", default="ITA")

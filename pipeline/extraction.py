@@ -6,6 +6,8 @@ post-processing of raw JSON into a clean result dict.
 
 To update the extraction prompt or post-processing logic: edit only this file.
 The model name lives in config.MODEL_MAIN.
+Country support: add entries to the five country-keyed dicts in config.py;
+  no changes needed here.
 ─────────────────────────────────────────────────────────────────────────────
 """
 
@@ -19,6 +21,19 @@ from config import (
     MOTIVATION_CATEGORIES_TEXT,
     MOTIVATION_TAXONOMY,
     CATEGORY_DEFAULTS,
+    get_country_terminology,
+    get_income_indicator,
+    get_doc_examples,
+    get_income_example,
+    get_threshold_phrase_labels,
+)
+from mapping import (
+    detect_coicop, encode_expenditure_category, COICOP_ALL, COICOP_UNRESOLVED,
+)
+from motivation_v2 import (          # motivation v2: secondary, timing, trigger
+    INLINE_PROMPT_TEXT as MOTIVATION_V2_PROMPT,
+    PROMPT_VERSION as MOTIVATION_V2_VERSION,
+    code_motivation_inline,
 )
 from chunking import (
     extract_law_identifiers,
@@ -28,8 +43,12 @@ from chunking import (
 
 # ─────────────────────────────────────────────────────────────────────────────
 # PROMPT TEMPLATE
-# NOTE removed from inside JSON block — moved into TASK section above.
 # Editing the prompt: change only the string below; nothing else needs updating.
+# Country-specific sections are injected at runtime by extract_from_sources():
+#   {country_terminology}   ← glossary + legal reference formats
+#   {doc_type_hints}        ← what document types to expect
+#   {income_threshold_example}  ← worked example of tiered thresholds
+#   {threshold_phrases}     ← phrases that signal income ceilings
 # ─────────────────────────────────────────────────────────────────────────────
 
 EXTRACTION_PROMPT_TEMPLATE = """
@@ -49,9 +68,7 @@ Fiscal measure (exact AFG col E text): "{measure}"
 RELEVANT SOURCE EXCERPT
 ══════════════════════════════════════════
 IMPORTANT: Information about this measure may be split across multiple documents.
-- Document A (e.g. DEF) might announce the measure exists
-- Document B (e.g. NADEF) might contain implementation details (income thresholds!)
-- Document C (e.g. a law decree) might have the full legal text
+{doc_type_hints}
 READ ALL DOCUMENT EXCERPTS BELOW. The best information might be in the 2nd or 3rd document.
 
 {source_chunk}
@@ -64,11 +81,7 @@ MOTIVATION TAXONOMY
 ══════════════════════════════════════════
 TASK
 ══════════════════════════════════════════
-Italian fiscal terminology:
-- IRPEF=income tax, IVA=VAT, IMU=property tax
-- pensioni=pensions, lavoratori dipendenti=employees, reddito=income
-- famiglie numerose=large families, autonomi=self-employed
-Legal references: L=Legge, DL=Decreto Legge, D.Lgs.=Decreto Legislativo, Art.=Articolo
+{country_terminology}
 
 1. FIND the measure in the excerpt and EXTRACT legal references.
    Combine information across multiple documents.
@@ -76,13 +89,22 @@ Legal references: L=Legge, DL=Decreto Legge, D.Lgs.=Decreto Legislativo, Art.=Ar
 2. TARGET POPULATION — extract ALL eligibility criteria, especially income thresholds.
 
    INCOME THRESHOLDS (critical):
-   Italian documents often present tiered benefits, for example:
-     "detrazione pari a 900 euro (per redditi non superiori a 15.493 euro)
-      e 450 euro (per redditi non superiori a 30.987 euro)"
-   This means TWO thresholds: 15,493 and 30,987.
-   - Use the HIGHEST threshold as target_income_max (30987).
+   Budget documents often present tiered benefits with income ceilings.
+   The example below shows the PATTERN only; its numbers are placeholders.
+   Extract the ACTUAL figures from the SOURCE EXCERPT above and NEVER output the
+   example numbers.
+   {income_threshold_example}
+   - Extract ONLY a figure that appears in the source excerpt as an income
+     ceiling for THIS measure. A number that appears only in a table total, a
+     chart axis, a budget aggregate, or a different measure is NOT a threshold.
+   - Use the HIGHEST qualifying threshold as target_income_max.
    - Use 0 as target_income_min when only upper bounds appear.
-   - Threshold phrases: "per redditi non superiori a", "fino a", "inferiori a", "oltre"
+   - Threshold phrases to watch: {threshold_phrases}
+   - If the measure is clearly means-tested but the excerpt does NOT state the
+     figure, leave target_income_max = null, set target_income_inferred = false,
+     and note "means-tested, threshold not in source" in extraction_notes.
+     Do NOT supply a value from general knowledge in this field; a separate,
+     flagged step handles inferred thresholds downstream.
    - Set target_population_found = true ONLY if specific eligibility criteria exist.
    - Universal measures (no specific eligibility) → target_population_found = false,
      all target fields = null.
@@ -91,7 +113,15 @@ Legal references: L=Legge, DL=Decreto Legge, D.Lgs.=Decreto Legislativo, Art.=Ar
    - motivation_specific: 2-3 KEY CONCEPTS separated by slashes.
      E.g. "Social support / Housing emergency" or "Fiscal consolidation / EU compliance"
    - motivation_category: SINGLE integer 1-7 from the taxonomy above.
-   - NEITHER field is ever null — infer from category/context if not explicit.
+   - Assign from the rationale STATED in the text, at measure level where the
+     document gives one, otherwise at package level.
+   - Do NOT invent a distributional, redistributive, or political motive that the
+     text does not state.
+   - ONLY if the text gives no rationale at either level, fall back to the
+     instrument category and set extraction_notes = "motivation from instrument".
+     The field is non-null by construction, but this fallback is its weakest form
+     and must be recorded when used.
+{motivation_v2_rules}
 
 Return ONLY valid JSON with no markdown, no comments inside the JSON block:
 {{
@@ -99,7 +129,7 @@ Return ONLY valid JSON with no markdown, no comments inside the JSON block:
   "source_document_name": "<filename with most details or null>",
   "source_page_reference": "<Page X, Section Y or null>",
   "source_excerpt_original": "<verbatim text with most details, max 2-3 sentences, or null>",
-  "source_law_identifier": "<e.g. L 147/2013, DL 16/2014, Art. 5 or null>",
+  "source_law_identifier": "<legal reference e.g. Loi n° 2014-1654, DL 90/2014, or null>",
 
   "target_population_found": true,
   "target_population_summary_en": "<English description or null>",
@@ -107,15 +137,24 @@ Return ONLY valid JSON with no markdown, no comments inside the JSON block:
   "target_age_max": null,
   "target_income_min": null,
   "target_income_max": null,
-  "target_income_type": "<gross|net|disposable|null>",
+  "target_income_type": "<gross|net|disposable, or the national income concept named in the text, e.g. reddito complessivo / RFR / base imponible / toetsingsinkomen | null>",
+  "target_income_inferred": false,
+  "target_housing_status": "<homeowner|renter|other|null>",
   "target_employment_status": "<employed|unemployed|self-employed|retired|all|null>",
   "target_household_type": "<description or null>",
   "target_sector": "<description or null>",
   "target_geographic": "<description or null>",
+  "target_expenditure": "<description or null>",
+  "target_firms": "<description or null>",
   "target_other_criteria": "<benefit tiers or additional criteria or null>",
+
 
   "motivation_specific": "<2-3 concepts separated by slashes>",
   "motivation_category": 1,
+  "motivation_category_2": null,
+  "motivation_timing": 2,
+  "motivation_trigger": "NONE",
+  "motivation_v2_note": "<max 15 words: which rule decided fields B-D>",
 
   "extraction_confidence_raw": "<high|medium|low>",
   "extraction_notes": "<max 15 words, empty string if extraction was clean>"
@@ -124,7 +163,7 @@ Return ONLY valid JSON with no markdown, no comments inside the JSON block:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# RETRY WRAPPER  [FIX-3]
+# RETRY WRAPPER
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _is_retryable(exc) -> bool:
@@ -152,7 +191,7 @@ _retry = tenacity.retry(
 def _call_api(client: anthropic.Anthropic, messages: list) -> anthropic.types.Message:
     return client.messages.create(
         model=MODEL_MAIN,
-        max_tokens=1500,
+        max_tokens=2000,   # +motivation v2 fields
         messages=messages,
     )
 
@@ -163,16 +202,80 @@ def _call_api(client: anthropic.Anthropic, messages: list) -> anthropic.types.Me
 # Also runs after Claude as a safety net.
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Common short words that shouldn't be used as search terms.
+# Covers Italian, French, and shared English stopwords.
 _INCOME_STOPWORDS = {
+    # Italian
     'della', 'sulla', 'nelle', 'dalle', 'degli', 'delle',
     'questa', 'quello', 'quale', 'quando', 'dove', 'fatto', 'tutti',
+    # French
+    'cette', 'celui', 'celle', 'celles', 'ceux', 'comme', 'dont',
+    'leurs', 'depuis', 'selon', 'ainsi', 'aussi', 'entre', 'dans',
+    'pour', 'avec', 'sans', 'plus', 'moins', 'bien', 'tout', 'tous',
+    # Spanish
+    'cuyas', 'cuales', 'cuyo', 'dicho', 'dichos', 'dichas', 'dicha',
+    'mismo', 'misma', 'mismos', 'mismas', 'aunque', 'desde', 'hasta',
+    'entre', 'sobre', 'según', 'segun', 'donde', 'cuando', 'todos',
+    'todas', 'otras', 'otros', 'cada', 'este', 'esta', 'estos', 'estas',
+    'aquel', 'aquella', 'aquellos', 'aquellas', 'siendo', 'haber',
+    # German
+    'diese', 'dieser', 'dieses', 'diesem', 'diesen', 'jenes', 'jener',
+    'welche', 'welcher', 'welches', 'welchem', 'welchen', 'solche', 'solcher',
+    'dabei', 'daher', 'damit', 'danach', 'darauf', 'daraus', 'darüber',
+    'davon', 'dazu', 'demge', 'durch', 'einer', 'einem', 'einen', 'eines',
+    'hierbei', 'hierfür', 'hierin', 'hierzu', 'hiervon', 'hiernach',
+    'insbesondere', 'jedoch', 'bereits', 'sowie', 'soweit', 'sofern',
+    'sowohl', 'somit', 'sofern', 'solange', 'sofern', 'worin', 'wobei',
+    'worden', 'werden', 'wurden', 'wurde', 'werden', 'hätte', 'könnte',
+    'müsste', 'sollte', 'wäre', 'dürfte', 'möchte', 'sollen', 'können',
+    # Portuguese
+    'destes', 'destas', 'naquele', 'naquela', 'aqueles', 'aquelas',
+    'mesmo', 'mesma', 'mesmos', 'mesmas', 'embora', 'desde', 'sobre',
+    'segundo', 'onde', 'quando', 'todos', 'todas', 'outras', 'outros',
+    'cada', 'este', 'esta', 'estes', 'estas', 'sendo', 'tendo', 'havendo',
+    'portanto', 'contudo', 'todavia', 'entretanto', 'porquanto', 'mediante',
+    'através', 'perante', 'durante', 'salvo', 'excepto', 'exceto',
+    # Dutch
+    'deze', 'deze', 'dezen', 'welke', 'welk', 'welks', 'zulke', 'zulk',
+    'daarin', 'daarna', 'daartoe', 'daarvoor', 'daardoor', 'daarmee',
+    'hierin', 'hierna', 'hiertoe', 'hiervoor', 'hierdoor', 'hiermee',
+    'echter', 'bovendien', 'tevens', 'voorts', 'alsmede', 'benevens',
+    'tenzij', 'hoewel', 'ofschoon', 'zodat', 'zoals', 'terwijl', 'omdat',
+    'wanneer', 'indien', 'mits', 'zolang', 'nadat', 'voordat', 'totdat',
+    'worden', 'worden', 'geacht', 'gesteld', 'voorzien', 'bepaald',
+    # Finnish (agglutinative — stems/common short function words)
+    'tässä', 'siinä', 'niissä', 'näissä', 'joista', 'jotka', 'jonka',
+    'kuten', 'koska', 'jotta', 'vaikka', 'mutta', 'sekä', 'sillä',
+    'myös', 'vielä', 'jälkeen', 'ennen', 'aikana', 'mukaan', 'kautta',
+    'ollut', 'olevat', 'tulee', 'tulevat', 'edellä', 'jäljempänä',
+    'kohdalla', 'osalta', 'suhteen', 'perusteella', 'nähden', 'lisäksi',
+    # Danish (short function words / prepositions / conjunctions)
+    'denne', 'dette', 'disse', 'hvilken', 'hvilket', 'hvilke', 'sådan',
+    'derfor', 'derved', 'dertil', 'derved', 'heraf', 'hertil', 'herved',
+    'imidlertid', 'endvidere', 'ligeledes', 'desuden', 'endelig',
+    'medmindre', 'selvom', 'således', 'mens', 'fordi', 'hvorved',
+    'hvornår', 'dersom', 'såfremt', 'inden', 'efter', 'gennem',
+    'blevet', 'blive', 'bliver', 'vedrørende', 'ifølge', 'iflg',
+    # Greek (short function words / prepositions / conjunctions)
+    'αυτός', 'αυτή', 'αυτό', 'αυτών', 'αυτούς', 'εκείνος', 'εκείνη',
+    'όπως', 'όταν', 'επειδή', 'καθώς', 'ώστε', 'μόνο', 'επίσης',
+    'μεταξύ', 'σχετικά', 'σύμφωνα', 'βάσει', 'πλέον', 'περαιτέρω',
+    'ωστόσο', 'ωστε', 'προκειμένου', 'πλαίσιο', 'στόχο', 'δηλαδή',
+    'ήδη', 'ακόμα', 'κατά', 'μέσω', 'έναντι', 'πέραν', 'χωρίς',
 }
 
 
-def _regex_extract_income(measure: str, source_docs: dict[str, str]) -> dict | None:
+def _regex_extract_income(
+    measure: str,
+    source_docs: dict[str, str],
+    country: str = "ITA",
+) -> dict | None:
     """
     Mechanical regex pass over all source documents.
     Returns {target_income_min, target_income_max} or None if nothing found.
+
+    country: controls which income indicator words must appear in the window
+             (e.g. "redditi" for ITA, "revenu" for FRA) to reduce false positives.
     """
     terms = [
         w for w in re.findall(r'\b\w{5,}\b', measure)
@@ -181,6 +284,9 @@ def _regex_extract_income(measure: str, source_docs: dict[str, str]) -> dict | N
     if not terms:
         return None
 
+    # Country-specific income indicator: window must contain one of these
+    income_indicator = get_income_indicator(country)
+
     for doc_text in source_docs.values():
         for term in terms:
             for m in list(re.finditer(re.escape(term), doc_text, re.IGNORECASE))[:3]:
@@ -188,17 +294,20 @@ def _regex_extract_income(measure: str, source_docs: dict[str, str]) -> dict | N
                 end   = min(len(doc_text), m.end() + 1_500)
                 window = doc_text[start:end]
 
-                if not re.search(r'redditi|reddito|income', window, re.IGNORECASE):
+                if not re.search(income_indicator, window, re.IGNORECASE):
                     continue
 
+                # Match euro amounts (works for both ITA and FRA formatting)
                 amounts = re.findall(
-                    r'(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})?)\s*euro',
+                    r'(\d{1,3}(?:[.,\s]\d{3})*(?:[.,]\d{2})?)\s*(?:euro|EUR|€)',
                     window, re.IGNORECASE,
                 )
                 numbers = []
                 for amt in amounts:
                     try:
-                        numbers.append(float(amt.replace('.', '').replace(',', '.')))
+                        # Normalise: remove thousands separators, fix decimal
+                        cleaned = amt.replace(' ', '').replace('.', '').replace(',', '.')
+                        numbers.append(float(cleaned))
                     except ValueError:
                         pass
 
@@ -210,7 +319,10 @@ def _regex_extract_income(measure: str, source_docs: dict[str, str]) -> dict | N
 
 
 def enrich_with_fallback_numbers(
-    measure: str, source_docs: dict[str, str], extracted: dict
+    measure: str,
+    source_docs: dict[str, str],
+    extracted: dict,
+    country: str = "ITA",
 ) -> dict:
     """
     If Claude found income-based targeting but did not extract the threshold
@@ -221,11 +333,9 @@ def enrich_with_fallback_numbers(
       2. target_income_max is missing     (Claude missed the specific number)
 
     Without condition 1, the fallback fires on measures with no income criterion
-    at all -- picking up spurious amounts like the IRPEF bracket ceiling
-    (150,000 euro) from nearby fiscal tables, producing false positives.
+    at all -- picking up spurious amounts from nearby fiscal tables.
     """
     # Condition 1: Claude must have confirmed income-based targeting exists
-    income_targeting = str(extracted.get("target_income_type", "")).strip().lower()
     target_found     = extracted.get("target_population_found") is True
     has_income_field = any(
         str(extracted.get(k, "")).strip().lower() not in ("", "na", "null", "none")
@@ -239,7 +349,7 @@ def enrich_with_fallback_numbers(
     if has_income:
         return extracted
 
-    result = _regex_extract_income(measure, source_docs)
+    result = _regex_extract_income(measure, source_docs, country=country)
     if result:
         extracted.update(result)
         extracted["extraction_notes"] = (
@@ -313,169 +423,8 @@ def _truncate_notes(data: dict, max_chars: int = 100) -> dict:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-# COICOP keyword matcher for indirect tax measures.
-# Order matters: more specific entries must come before broader ones
-# (e.g. fuel/operation 07.2 before vehicle purchase 07.1, bread before food).
-# Each tuple: (keyword_list, COICOP_code, HBS_label)
-_EXPENDITURE_KEYWORDS = [
-
-    # ── PRIORITY GUARDS: must come first to prevent substring matches ─────────
-    # 'gasolio' and 'benzina' contain 'olio' and 'enz' which could match food;
-    # 'televisore' must hit 09.1 (equipment) not fall through to generic tv/09.4
-    (['gasolio','benzina','diesel','carburant','accise sui carburant',
-      'accise energet'],                                   '07.2',   'Operation of personal transport equipment'),
-    (['televisore','schermo tv','monitor','display'],       '09.1',   'Audio-visual equipment'),
-
-    # ── 01 Food and non-alcoholic beverages ──────────────────────────────────
-    # Sub-categories first, then the division
-    (['pane','bread','cereali','cereals','pasta','riso','rice','farina'],
-                                                        '01.1.1', 'Bread and cereals'),
-    (['carne','meat','bovino','suino','pollame','poultry','salumi','macellar'],
-                                                        '01.1.2', 'Meat'),
-    (['pesce','fish','seafood','prodotti ittici'],       '01.1.3', 'Fish and seafood'),
-    (['latte','milk','formaggio','cheese','uova','eggs','latticin','dairy'],
-                                                        '01.1.4', 'Milk, cheese and eggs'),
-    (['olio','oli','fats','grassi','burro','butter','margarina'],
-                                                        '01.1.5', 'Oils and fats'),
-    (['frutta','fruit','agrumi'],                        '01.1.6', 'Fruit'),
-    (['verdura','vegetabl','ortaggi','legumi'],          '01.1.7', 'Vegetables'),
-    (['zucchero','sugar','dolciumi','cioccolat','confection','marmellat',
-      'jam','honey','miele'],                           '01.1.8', 'Sugar, jam, honey, chocolate'),
-    (['bevande analcolich','soft drink','sugar tax','succhi','acque mineral',
-      'the','caffe','coffee','tea'],                    '01.2',   'Non-alcoholic beverages'),
-    (['aliment','food','generi alimentari','prodotti alimentari',
-      'iva aliment','beni alimentari'],                 '01.1',   'Food'),
-    (['iva ridotta','aliquota ridotta','beni di prima necessita',
-      'first necessity','paniere'],                     '01',     'Food and non-alcoholic beverages'),
-
-    # ── 02 Alcoholic beverages and tobacco ───────────────────────────────────
-    (['tabacch','tobacco','sigarett','cigarett','sigaro','cigar',
-      'prodotti del tabacco'],                          '02.2',   'Tobacco'),
-    (['alcol','alcohol','birra','beer','vino','wine','spirit','grappa',
-      'whisky','liquore','alcolici','distillati','bevande alcolich'],
-                                                        '02.1',   'Alcoholic beverages'),
-
-    # ── 03 Clothing and footwear ─────────────────────────────────────────────
-    (['scarpe','footwear','calzatur'],                   '03.2',   'Footwear'),
-    (['abbigliament','vestiario','clothing','tessil','tessuto','garment'],
-                                                        '03.1',   'Clothing'),
-    (['moda','fashion'],                                 '03',     'Clothing and footwear'),
-
-    # ── 04 Housing, water, electricity, gas ──────────────────────────────────
-    (['affitt','locazion','canone locazion','canone affitto','rent','rental','imu','tasi',
-      'property tax','tassa rifiut','abitazion','immobil'],
-                                                        '04.1',   'Actual rentals for housing'),
-    (['manutenzione','riparazioni','repair','ristrutturazion','renovation'],
-                                                        '04.3',   'Maintenance and repair of dwelling'),
-    (['acqua','water','acquedott','idric','fognatur','rifiuti','refuse','tari',
-      'sewerage','tassa rifiut','raccolta rifiut'],                                      '04.4',   'Water supply and miscellaneous services'),
-    (['elettricit','electric','gas natural','energia termica','teleriscald',
-      'riscaldamento','heating','luce','metano','gas domestico'],
-                                                        '04.5',   'Electricity, gas and other fuels'),
-    (['energia','energy','combustibil','fuel'],          '04.5',   'Electricity, gas and other fuels'),
-    (['casa','housing','abitativ','immobil'],             '04',     'Housing, water, electricity, gas'),
-
-    # ── 05 Furnishings and household equipment ────────────────────────────────
-    (['mobili','mobilio','furniture','arredament','tappeti','carpet'],
-                                                        '05.1',   'Furniture and furnishings, carpets'),
-    (['biancheria','lenzuola','curtains','tende','household textil'],
-                                                        '05.2',   'Household textiles'),
-    (['elettrodomestici','appliance','lavatrice','frigorifero','fridge',
-      'lavastoviglie'],                                 '05.3',   'Household appliances'),
-    (['stoviglie','glassware','pentol','tableware','utensil','posate'],
-                                                        '05.4',   'Glassware, tableware and household utensils'),
-    (['attrezzi','tools','garden','giardino'],            '05.5',   'Tools and equipment for house and garden'),
-    (['pulizia','cleaning','detergent','household maintenance'],
-                                                        '05.6',   'Goods and services for routine household maintenance'),
-
-    # ── 06 Health ─────────────────────────────────────────────────────────────
-    (['ospedale','hospital','ricovero','degenza','nursing home'],
-                                                        '06.3',   'Hospital services'),
-    (['visita medica','outpatient','ambulatorio','dentist','dentista',
-      'paramedic','fisioterapia'],                      '06.2',   'Outpatient services'),
-    (['farmac','medicinali','medicine','pharmaceutical','ticket sanitario',
-      'copayment','dispositivi medici','medical device','protesi'],
-                                                        '06.1',   'Medical products, appliances and equipment'),
-    (['sanit','health','salute','spesa sanitaria'],      '06',     'Health'),
-
-    # ── 07 Transport ─────────────────────────────────────────────────────────
-    # 07.2 must come before 07.1: fuel/operation is more specific than vehicle purchase
-    (['benzina','gasolio','diesel','petrol','carburant','accise sui carburant',
-      'accise energet','bollo auto','assicurazione auto','rc auto',
-      'manutenzione veicol','vehicle operation','fuel'],
-                                                        '07.2',   'Operation of personal transport equipment'),
-    (['acquisto auto','acquisto veicol','auto nuova','autovettur',
-      'purchase of vehicle','immatricolazion','tassa immatricolazion',
-      'imposta veicol'],                                '07.1',   'Purchase of vehicles'),
-    (['trasporto pubblic','biglietti','treno','autobus','metro','ferrovi',
-      'aere','airline','taxi','volo','navigazion','public transport'],
-                                                        '07.3',   'Transport services'),
-    (['autoveicol','veicol','moto','vehicle','trasport'],
-                                                        '07',     'Transport'),
-
-    # ── 08 Communication ─────────────────────────────────────────────────────
-    (['posta','postale','postal','francobollo'],          '08.1',   'Postal services'),
-    (['acquisto telefono','phone purchase','telefax equipment'],
-                                                        '08.2',   'Telephone and telefax equipment'),
-    (['telefon','telecom','internet','mobile','bolletta telefon',
-      'abbonamento telefonico','comunicazion'],         '08.3',   'Telephone and telefax services'),
-
-    # ── 09 Recreation and culture ────────────────────────────────────────────
-    (['canone rai','canone tv','abbonamento rai','abbonamento televisiv',
-      'licenza televisiv'],                             '09.4',   'Recreational and cultural services'),
-    (['tv','television','televisione','computer','fotografi','audio-visual',
-      'hi-fi','videocamera'],                           '09.1',   'Audio-visual equipment'),
-    (['barca','boat','camper','sports equipment','attrezzatura sportiva'],
-                                                        '09.2',   'Major durables for recreation'),
-    (['giocattol','toys','hobby','animali domestici','pets','giardino'],
-                                                        '09.3',   'Recreational items, gardens, pets'),
-    (['libro','libri','books','giornali','newspaper','riviste','magazine',
-      'stationery','cartoleria'],                       '09.5',   'Newspapers, books and stationery'),
-    (['vacanze','holiday','pacchetto vacanze','package holiday','turismo',
-      'viaggio'],                                       '09.6',   'Package holidays'),
-    (['cinema','teatro','concert','sport','abbonamento tv','canone rai','canone tv',
-      'abbonamento rai','streaming','gioco','gambling','betting','video game',
-      'videogame','gaming','scommess','lotteria','gratta','slot','lotto',
-      'giochi','cultural services','servizi ricreativi'], '09.4',   'Recreational and cultural services'),
-    (['svago','recreation','cultura','cultura','intrattenimento'],
-                                                        '09',     'Recreation and culture'),
-
-    # ── 10 Education ─────────────────────────────────────────────────────────
-    (['universita','university','tertiar','laurea','tasse universitarie'],
-                                                        '10.4',   'Tertiary education'),
-    (['scuola media','scuola superior','secondary education','liceo'],
-                                                        '10.2',   'Secondary education'),
-    (['scuola elementare','scuola primaria','asilo','primary education',
-      'pre-primary'],                                   '10.1',   'Pre-primary and primary education'),
-    (['formazione','adult education','corso','education'],
-                                                        '10',     'Education'),
-
-    # ── 11 Restaurants and hotels ─────────────────────────────────────────────
-    (['hotel','albergo','alberghi','hostel','campeggio','accommodation'],
-                                                        '11.2',   'Accommodation services'),
-    (['ristorante','restaurant','bar','caffe','mensa','canteen','catering',
-      'ristorazion','fast food'],                       '11.1',   'Catering services'),
-    (['turism','tourism','ospitalita'],                  '11',     'Restaurants and hotels'),
-
-    # ── 12 Miscellaneous goods and services ──────────────────────────────────
-    (['assicurazion','insurance','polizza','rc','vita assicurativa'],
-                                                        '12.5',   'Insurance'),
-    (['banca','bank','servizi bancari','commissioni','financial services',
-      'finanziari'],                                    '12.6',   'Financial services n.e.c.'),
-    (['cura personal','personal care','parrucchier','cosmetici','toiletries',
-      'igiene personal'],                               '12.1',   'Personal care'),
-    (['protezione sociale','social protection','anziani','disabili',
-      'childcare','asilo nido','elderly','disabled'],   '12.4',   'Social protection'),
-    (['gioielli','jewelry','orologio','watch','luggage','bagagli',
-      'personal effects'],                              '12.3',   'Personal effects n.e.c.'),
-    (['servizi legali','legal','funerale','funeral','servizi vari',
-      'other services'],                                '12.7',   'Other services n.e.c.'),
-
-    # ── Generic VAT / fallback ────────────────────────────────────────────────
-    # Only reached if no specific good was detected above
-    (['iva','vat','imposta sul valore aggiunto','aliquota iva',
-      'aliquota base','aliquota ordinaria'],            '12',     'Miscellaneous goods and services'),
-]
+# COICOP detection for indirect tax measures lives in mapping.py
+# (detect_coicop); see the resolution rules documented there.
 
 # AFG category1 codes that signal an indirect/expenditure tax.
 # ONLY these codes trigger HBS COICOP mapping.
@@ -497,34 +446,34 @@ def _is_indirect_tax(category1: str, category2: str) -> bool:
 
 
 def _detect_coicop(measure, summary):
-    """
-    Returns (COICOP_code, label) for the best matching expenditure category.
-    Uses word-boundary regex so 'oli' does not match inside 'gasolio',
-    and 'posta' does not match inside 'imposta'.
-    """
-    text = (measure + ' ' + summary).lower()
-    for keywords, code, label in _EXPENDITURE_KEYWORDS:
-        for kw in keywords:
-            # word boundary on both sides prevents substring collisions
-            pattern = r'(?<![a-z])' + re.escape(kw)
-            if re.search(pattern, text):
-                return code, label
-    return '12', 'Miscellaneous goods and services'
+    """Backward-compatible wrapper: returns the first (code, label) pair."""
+    return detect_coicop(measure, summary)[0]
 
 
 def _fix_expenditure_target(data, category1, category2, measure):
     if not _is_indirect_tax(category1, category2):
         return data
-    summary = str(data.get('target_population_summary_en',''))
-    code, label = _detect_coicop(measure, summary)
+    summary = str(data.get('target_population_summary_en', '') or '')
+    cats = detect_coicop(measure, summary)
+    code, label = cats[0]
+    if code == COICOP_ALL:
+        criteria = 'Expenditure-based: all consumption subject to VAT (all HBS COICOP divisions)'
+        who = 'all households (general VAT rate change)'
+    elif code == COICOP_UNRESOLVED:
+        criteria = f'Expenditure-based: {label}; manual review required'
+        who = 'consumers of an unidentified expenditure category'
+    else:
+        names = '; '.join(f'{l} (HBS COICOP {c})' for c, l in cats)
+        criteria = f'Expenditure-based: consumers of {names}'
+        who = 'all households purchasing ' + ', '.join(l for _, l in cats)
     if not data.get('target_population_found'):
         data['target_population_found'] = True
-        data['target_other_criteria'] = f'Expenditure-based: all consumers of {label} (HBS COICOP {code})'
+        data['target_other_criteria'] = criteria
         if not summary.strip():
             data['target_population_summary_en'] = (
-                f'All households purchasing {label} -- universal measure applying to all consumers of this good/service'
+                f'{who[0].upper() + who[1:]} -- universal within the expenditure category'
             )
-    data['target_expenditure_category'] = f'{code}|{label}'
+    data['target_expenditure_category'] = encode_expenditure_category(cats)
     return data
 
 
@@ -542,7 +491,8 @@ def extract_from_sources(
     source_docs: dict[str, str] | None = None,
 ) -> tuple[dict, dict]:
     """
-    Calls Sonnet to extract target population and motivation for one measure.
+    Calls Sonnet to extract target population and motivation (primary, secondary,
+    timing and trigger: motivation v2) for one measure, in a single call.
 
     Returns:
         (result_dict, usage_dict)
@@ -553,6 +503,12 @@ def extract_from_sources(
     """
     source_docs = source_docs or {}
 
+    # ── Build country-specific prompt sections ──────────────────────────────
+    country_terminology    = get_country_terminology(country)
+    doc_type_hints         = get_doc_examples(country)
+    income_threshold_example = get_income_example(country)
+    threshold_phrases      = get_threshold_phrase_labels(country)
+
     user_content = EXTRACTION_PROMPT_TEMPLATE.format(
         example_text=example_text[:2_500],
         country=country,
@@ -562,6 +518,11 @@ def extract_from_sources(
         measure=measure,
         source_chunk=source_chunk,
         motivation_categories=MOTIVATION_CATEGORIES_TEXT,
+        country_terminology=country_terminology,
+        doc_type_hints=doc_type_hints,
+        income_threshold_example=income_threshold_example,
+        threshold_phrases=threshold_phrases,
+        motivation_v2_rules=MOTIVATION_V2_PROMPT,
     )
 
     messages = [{
@@ -597,10 +558,17 @@ def extract_from_sources(
             "extraction_confidence_raw": "low",
             "extraction_notes":         f"JSON error: {str(e)[:60]}",
         }
+        # motivation v2 from the deterministic lexicon only (method = 'rule')
+        data.update(code_motivation_inline(data, measure, year, country, category1, category2))
+        data["motivation_v2_version"] = MOTIVATION_V2_VERSION
         return data, usage
 
     # Post-processing (order matters)
     data = _fix_motivation(data, category1, category2)
+    # motivation v2: reconcile the model's secondary / timing / trigger with the
+    # deterministic lexicon and apply the corrections F1-F4 (motivation_v2.py)
+    data.update(code_motivation_inline(data, measure, year, country, category1, category2))
+    data["motivation_v2_version"] = MOTIVATION_V2_VERSION
     data = _fix_expenditure_target(data, category1, category2, measure)
     data = _fix_law_identifier(data, measure, source_docs, afg_source, country)
     data = _truncate_notes(data)
