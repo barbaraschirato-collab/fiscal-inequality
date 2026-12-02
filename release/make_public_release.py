@@ -362,8 +362,10 @@ def dashboard_json(d, agg, prev):
                            income_tested=round(100 * g.loc[g._inc, "_abs"].sum() / tot, 1)))
     # eligible-share distribution (evaluated targeted measures, 2004-2024)
     s = d.loc[d.eligibility_status.isin(["OK", "PARTIAL"]), "eligible_share_pct"].dropna()
-    bins = [0, 1, 2, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100.0001]
-    hist = np.histogram(s, bins=bins)[0].tolist()
+    main_bins = list(range(0, 101, 10))           # equal 10-point bins over 0-100%
+    zoom_bins = list(range(0, 11, 1))             # equal 1-point bins over 0-10%
+    main_counts = np.histogram(s, bins=main_bins[:-1] + [100.0001])[0].tolist()
+    zoom_counts = np.histogram(s[s < 10], bins=zoom_bins[:-1] + [9.99999])[0].tolist()
     keep = ["measure_id", "country", "country_name", "year", "measure", "afg_category_label", "tax_or_spending",
             "impact_t", "impact_unit", "impact_t_pct_gdp", "measure_direction", "motivation_label", "motivation_text",
             "cyclicality_label", "trigger_episode", "targeted", "target_population", "target_group",
@@ -375,7 +377,8 @@ def dashboard_json(d, agg, prev):
                           n_countries=int(d.country.nunique()), n_targeted=int((d.targeted == True).sum()), years=[int(d.year.min()), int(d.year.max())],
                           preview_years=PREVIEW_YEARS, countries=COUNTRY_NAMES),
                 country_year=agg.to_dict(orient="records"), motive_mix=mix, design=design,
-                share_hist=dict(bins=bins[:-1] + [100], counts=hist, n=int(len(s)), median=round(float(s.median()), 1)),
+                share_hist=dict(main=dict(bins=main_bins, counts=main_counts), zoom=dict(bins=zoom_bins, counts=zoom_counts),
+                                n=int(len(s)), n_below_10=int((s < 10).sum()), median=round(float(s.median()), 1)),
                 preview=rows)
 
 
