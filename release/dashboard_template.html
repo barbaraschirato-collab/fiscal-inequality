@@ -138,8 +138,8 @@ button.link { font: inherit; font-size: 13px; border: 0; background: none; color
   <h2>How much of the population do targeted measures reach?</h2>
   <p class="sub">Targeted measures of 2004–2024 whose eligibility criteria can be evaluated in EU-SILC: distribution of the eligible share of the population. The share measures statutory eligibility, not take-up.</p>
   <div class="grid2" style="gap:24px">
-    <div><h3 class="h3">All evaluated measures, 10-point bins</h3><div id="hist"></div></div>
-    <div><h3 class="h3">Zoom: measures reaching less than 10% of the population, 1-point bins</h3><div id="histZoom"></div></div>
+    <div><h3 class="h3">All measures, by share of the population reached</h3><div id="hist"></div></div>
+    <div><h3 class="h3">Measures reaching less than 10%, point by point</h3><div id="histZoom"></div></div>
   </div>
   <p class="note" id="histNote"></p>
 </section>
@@ -344,7 +344,7 @@ function drawHist() {
   const H0 = D.share_hist;
   histInto("#hist", H0.main.bins, H0.main.counts, H0.n, "--cons", "--m7");
   histInto("#histZoom", H0.zoom.bins, H0.zoom.counts, H0.n_below_10, "--m7");
-  $("#histNote").textContent = `${H0.n.toLocaleString("en")} measures; median eligible share ${H0.median}% of the population. ${H0.n_below_10.toLocaleString("en")} measures (${pct(100 * H0.n_below_10 / H0.n, 0)}) reach less than 10% (purple bar); the zoom shows them in 1-point bins, on its own vertical scale.`;
+  $("#histNote").textContent = `${H0.n.toLocaleString("en")} measures; median eligible share ${H0.median}% of the population. ${H0.n_below_10.toLocaleString("en")} measures (${pct(100 * H0.n_below_10 / H0.n, 0)}) reach less than 10% of the population (purple bar); the chart on the right breaks them down by percentage point, on its own vertical scale.`;
 }
 
 // ---------- browser ----------
