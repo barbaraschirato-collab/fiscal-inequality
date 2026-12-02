@@ -11,7 +11,7 @@
   --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
   --cons: #257de0; --exp: #ec4647; --net: #191919; --mid: #efefef;
   --m1: #257de0; --m2: #f47230; --m3: #00b894; --m4: #f2a600; --m5: #ee7fac; --m6: #008a17; --m7: #6a4ce2;
-  --wash: rgba(37,125,224,0.08); --badge-bg: #fff3d6; --badge-ink: #6b4a00;
+  --wash: rgba(37,125,224,0.06); --selwash: rgba(37,125,224,0.14); --badge-bg: #fff3d6; --badge-ink: #6b4a00;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) .viz-root {
@@ -20,7 +20,7 @@
     --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
     --cons: #338ced; --exp: #eb6263; --net: #efefef; --mid: #383838;
     --m1: #338ced; --m2: #e76624; --m3: #00a888; --m4: #d28e05; --m5: #e24d8b; --m6: #0aac23; --m7: #9887ef;
-    --wash: rgba(51,140,237,0.14); --badge-bg: #3a2c00; --badge-ink: #ffd77a;
+    --wash: rgba(51,140,237,0.10); --selwash: rgba(51,140,237,0.24); --badge-bg: #3a2c00; --badge-ink: #ffd77a;
   }
 }
 :root[data-theme="dark"] .viz-root {
@@ -29,7 +29,7 @@
   --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
   --cons: #338ced; --exp: #eb6263; --net: #efefef; --mid: #383838;
   --m1: #338ced; --m2: #e76624; --m3: #00a888; --m4: #d28e05; --m5: #e24d8b; --m6: #0aac23; --m7: #9887ef;
-  --wash: rgba(51,140,237,0.14); --badge-bg: #3a2c00; --badge-ink: #ffd77a;
+  --wash: rgba(51,140,237,0.10); --selwash: rgba(51,140,237,0.24); --badge-bg: #3a2c00; --badge-ink: #ffd77a;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -71,12 +71,16 @@ th { color: var(--ink-2); font-weight: 600; font-size: 12.5px; position: sticky;
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--wash); }
-tbody tr.sel { background: var(--wash); }
+tbody tr.sel td { background: var(--selwash); }
+tbody tr.sel td:first-child { box-shadow: inset 4px 0 0 var(--cons); }
 .tablewrap { max-height: 560px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
 .browser { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; }
 #tbl td:nth-child(4) { min-width: 96px; }
 @media (max-width: 960px) { .browser { grid-template-columns: minmax(0, 1fr); } }
 .detail { border: 1px solid var(--grid); border-radius: 8px; padding: 14px 16px; font-size: 13.5px; max-height: 560px; overflow: auto; }
+.detail.active { border: 2px solid var(--cons); box-shadow: inset 4px 0 0 var(--cons); padding-left: 20px; }
+.detail .tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--ink); background: var(--selwash); border: 1px solid var(--cons); border-radius: 999px; padding: 1px 9px; margin-bottom: 8px; }
+.detail .empty { color: var(--ink-2); margin: 0; padding: 24px 6px; text-align: center; }
 .detail h3 { font-size: 15px; margin: 0 0 8px; }
 .detail dl { display: grid; grid-template-columns: 128px 1fr; gap: 4px 10px; margin: 0; }
 .detail dt { color: var(--ink-2); }
@@ -157,7 +161,7 @@ button.link { font: inherit; font-size: 13px; border: 0; background: none; color
   </div>
   <div class="browser">
     <div class="tablewrap"><table id="tbl"><thead><tr><th>Country</th><th class="num">Year</th><th>Measure</th><th>Motivation</th><th class="num">Impact, % GDP</th><th class="num">Eligible share</th></tr></thead><tbody></tbody></table></div>
-    <div class="detail" id="detail"><p class="note" style="margin:0">Select a measure to see its full record.</p></div>
+    <div class="detail" id="detail" aria-live="polite"><p class="empty">Select a measure in the table to see its full record here.</p></div>
   </div>
 </section>
 
@@ -360,14 +364,16 @@ function drawTable() {
   const rows = P.filter(r => (!fC.value || r.country === fC.value) && (!fY.value || (fY.value === "ex" ? r.worked_example : String(r.year) === fY.value)) && (!fM.value || r.motivation_label === fM.value) && (!fT.value || (fT.value === "t" ? r.targeted === true : r.targeted === false)) && (!term || [r.measure, r.target_population, r.motivation_text, r.afg_category_label].some(s => s && s.toLowerCase().includes(term))));
   $("#count").textContent = `${rows.length.toLocaleString("en")} of ${P.length.toLocaleString("en")} measures`;
   $("#tbl tbody").innerHTML = rows.slice(0, 400).map(r => `<tr data-id="${r.measure_id}" class="${r.measure_id === sel ? "sel" : ""}"><td>${esc(C[r.country])}</td><td class="num">${r.year}</td><td title="${esc(r.measure)}">${esc(r.measure.length > 110 ? r.measure.slice(0, 107) + "…" : r.measure)}${r.worked_example ? '<span class="pill">worked example</span>' : ""}</td><td>${esc(r.motivation_label || "–")}</td><td class="num">${r.impact_t_pct_gdp == null ? "–" : (r.impact_t_pct_gdp > 0 ? "+" : "") + fmt(r.impact_t_pct_gdp, 3)}</td><td class="num">${shareTxt(r)}</td></tr>`).join("") + (rows.length > 400 ? `<tr style="cursor:default"><td colspan="6" class="note">Showing the first 400; refine the search to see more.</td></tr>` : "");
-  $("#tbl tbody").querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = () => { sel = tr.dataset.id; showDetail(P.find(r => r.measure_id === sel)); $("#tbl tbody").querySelectorAll("tr").forEach(x => x.classList.toggle("sel", x.dataset.id === sel)); });
+  $("#tbl tbody").querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = () => { sel = tr.dataset.id; showDetail(P.find(r => r.measure_id === sel)); $("#tbl tbody").querySelectorAll("tr").forEach(x => x.classList.toggle("sel", x.dataset.id === sel)); if (matchMedia("(max-width: 960px)").matches) $("#detail").scrollIntoView({ behavior: "smooth", block: "start" }); });
 }
 function showDetail(r) {
   const row = (k, v) => v == null || v === "" ? "" : `<dt>${k}</dt><dd>${v}</dd>`;
   const imp = r.impact_t == null ? null : `${r.impact_t > 0 ? "+" : ""}${fmt(r.impact_t, 3)} ${esc(r.impact_unit)} (${r.impact_t_pct_gdp > 0 ? "+" : ""}${fmt(r.impact_t_pct_gdp, 3)}% GDP), ${esc(r.measure_direction)}`;
   let share = null;
   if (r.eligible_share_pct != null) { share = pct(r.eligible_share_pct, 2); if (r.eligible_share_region_pct != null && Math.abs(r.eligible_share_region_pct - r.eligible_share_pct) > 1e-6) share += ` of the NUTS-1 macro-region; ${pct(r.eligible_share_region_pct, 2)} rescaled to the region of the statute`; }
-  $("#detail").innerHTML = `<h3>${esc(r.measure)}</h3><dl>
+  $("#detail").classList.add("active");
+  $("#detail").scrollTop = 0;
+  $("#detail").innerHTML = `<span class="tag">Selected: ${esc(r.country_name)}, ${r.year}</span><h3>${esc(r.measure)}</h3><dl>
     ${row("Measure ID", `<code>${esc(r.measure_id)}</code>`)}${row("Country, year", `${esc(r.country_name)}, ${r.year}`)}${row("Instrument", `${esc(r.afg_category_label)} (${esc(r.tax_or_spending)})`)}${row("First-year impact", imp)}
     ${row("Motivation", esc(r.motivation_label))}${row("Stated rationale", esc(r.motivation_text))}${row("Cyclicality", esc(r.cyclicality_label))}${row("Trigger episode", r.trigger_episode && r.trigger_episode !== "NONE" ? esc(r.trigger_episode.replace(/_/g, " ").toLowerCase()) : null)}
     ${row("Targeted", r.targeted === true ? "Yes" : r.targeted === false ? "No (universal)" : null)}${row("Target population", esc(r.target_population))}${row("Main target group", r.targeted ? esc(r.target_group) : null)}${row("Income ceiling", r.target_income_max != null ? `${r.target_income_max.toLocaleString("en")} ${esc(r.target_income_type || "")}` : null)}
@@ -379,7 +385,7 @@ function showDetail(r) {
 
 function drawAll() { drawBars(); drawHeat(); drawDesign(); drawMix(); drawHist(); }
 drawAll(); drawTable();
-const ex = P.find(r => r.measure_id === "NLD-2023-0004"); if (ex) { sel = ex.measure_id; showDetail(ex); drawTable(); }
+{ const first = document.querySelector("#tbl tbody tr[data-id]"); if (first) { sel = first.dataset.id; showDetail(P.find(r => r.measure_id === sel)); first.classList.add("sel"); } }
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawAll, 150); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
 </script>
